@@ -9,7 +9,7 @@
   --on-accent: #ffffff;
   --tint: #e2f0ea;
   --warn: #8a4b00;
-  --fig-skin: #d99a6c; --fig-hair: #3b2a22; --fig-shirt: #2f7fb8; --fig-pants: #34424d; --fig-iron: #1f2725; --fig-prop: #a9b5af; --fig-move: #d9480f;
+  --fig-skin: #d99a6c; --fig-hair: #3b2a22; --fig-shirt: #2f7fb8; --fig-sleeve: #22618f; --fig-pants: #34424d; --fig-shoe: #c2255c; --fig-face: #3b2a22; --fig-far: #98a5af; --fig-far-skin: #e9c5a8; --fig-far-sleeve: #9cc3de; --fig-muscle: #ffd21f; --fig-iron: #1f2725; --fig-prop: #a9b5af; --fig-move: #d9480f;
 }
 @media screen and (prefers-color-scheme: dark) {
   :root {
@@ -22,7 +22,7 @@
     --on-accent: #0c1f17;
     --tint: #203a30;
     --warn: #f0b566;
-    --fig-skin: #e0a57a; --fig-hair: #8a6a55; --fig-shirt: #4c9fd8; --fig-pants: #8596a3; --fig-iron: #dfe6e3; --fig-prop: #56635d; --fig-move: #ff8a4c;
+    --fig-skin: #e0a57a; --fig-hair: #8a6a55; --fig-shirt: #3f8fc8; --fig-sleeve: #6db4e3; --fig-pants: #8596a3; --fig-shoe: #f06595; --fig-face: #2b1c14; --fig-far: #4d5b66; --fig-far-skin: #96694a; --fig-far-sleeve: #2f5f80; --fig-muscle: #ffd93d; --fig-iron: #dfe6e3; --fig-prop: #56635d; --fig-move: #ff8a4c;
   }
 }
 * { box-sizing: border-box; }
@@ -120,18 +120,30 @@ button:disabled { opacity: .45; cursor: default; }
 .drawing { margin: 14px auto 4px; max-width: 440px; }
 .fig { display: block; width: 100%; fill: none; stroke-linecap: round; stroke-linejoin: round; }
 .fig .skin { stroke: var(--fig-skin); stroke-width: 5.5; }
-.fig .halo { stroke: var(--panel); stroke-width: 8; }
+.fig .halo { stroke: var(--panel); stroke-width: 9; }
+.fig .sleeve { stroke: var(--fig-sleeve); stroke-width: 7; }
 .fig .neck, .fig .nose { stroke: var(--fig-skin); stroke-width: 5; }
 .fig .nose { stroke-width: 2.6; }
-.fig .shin { stroke: var(--fig-skin); stroke-width: 6.5; }
-.fig .thigh { stroke: var(--fig-pants); stroke-width: 9; }
-.fig .shoe { stroke: var(--fig-iron); stroke-width: 5.5; }
+.fig .eye { fill: var(--fig-face); }
+.fig .mouth { stroke: var(--fig-face); stroke-width: 1; }
+.fig .shin { stroke: var(--fig-pants); stroke-width: 7; }
+.fig .thigh { stroke: var(--fig-pants); stroke-width: 9.5; }
+.fig .shoe { stroke: var(--fig-shoe); stroke-width: 5.5; }
 .fig .shirt { stroke: var(--fig-shirt); stroke-width: 12; }
-.fig .shirt.wide { stroke-width: 16; }
+.fig .shirt-front { fill: var(--fig-shirt); stroke: var(--fig-shirt); stroke-width: 5; }
 .fig .shirt-fill { fill: var(--fig-shirt); }
 .fig .skin-fill { fill: var(--fig-skin); }
 .fig .hair { fill: var(--fig-hair); }
-.fig .far { opacity: .6; }
+/* Limbs on the far side: paler, but solid so that they do not show through each other. */
+.fig .far .shin, .fig .far .thigh { stroke: var(--fig-far); }
+.fig .far .skin { stroke: var(--fig-far-skin); }
+.fig .far .skin-fill { fill: var(--fig-far-skin); }
+.fig .far .sleeve { stroke: var(--fig-far-sleeve); }
+.fig .muscle { stroke: var(--fig-muscle); }
+.fig .muscle-fill { fill: var(--fig-muscle); }
+.fig .w3 { stroke-width: 3.4; }
+.fig .w4 { stroke-width: 4.4; }
+.fig .w5 { stroke-width: 5; }
 .fig .iron { stroke: var(--fig-iron); stroke-width: 5; }
 .fig .iron-fill { fill: var(--fig-iron); }
 .fig .handle { stroke: var(--fig-iron); stroke-width: 2.4; }
@@ -172,6 +184,9 @@ a { color: var(--accent); }
   .ex.plain { grid-template-columns: 1fr auto; }
   .ex > button { grid-column: 2; justify-self: start; }
   .edit-fields label { font-size: .8rem; }
+  /* Lying exercises are wide: one position under the other doubles their size. */
+  .wide .positions { grid-template-columns: 1fr; }
+  .wide .positions .fig { height: auto; }
   .no-media .ex { grid-template-columns: 124px 1fr; }
   .no-media .ex > button:not(.fig-open) { grid-column: 2; justify-self: start; }
   .no-media .ex > .fig-open { grid-column: 1; }

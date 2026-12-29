@@ -14,11 +14,12 @@ test('both positions are drawn whole, in the same frame and with an instruction 
     const frame = pics.map(p => p.match(/viewBox="([^"]+)"/)[1]);
     assert.equal(frame[0], frame[1], e.id);
     const [x0, y0, w, h] = frame[0].split(' ').map(Number);
+    const cropped = (Figures.FIG[Figures.nameOf(e.id)][2] || {}).crop;
     for (const svg of pics) {
       assert.ok(!/NaN|undefined|null|Infinity/.test(svg), e.id);
       for (const m of svg.matchAll(/points="([^"]+)"/g)) for (const p of m[1].split(' ')) {
         const [x, y] = p.split(',').map(Number);
-        assert.ok(x >= x0 && x <= x0 + w && y >= y0 && y <= y0 + h, `${e.id}: ${p}`);
+        assert.ok(cropped || x >= x0 && x <= x0 + w && y >= y0 && y <= y0 + h, `${e.id}: ${p}`);
       }
     }
   }

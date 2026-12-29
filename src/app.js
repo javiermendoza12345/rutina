@@ -65,14 +65,17 @@
   }
   // The drawings are static markup made by figures.js from its own constants.
   function drawing(ex, small) {
-    const pics = Figures.panels(ex);
+    const muscles = Engine.musclesOf(ex), stretch = Figures.stretched(ex.id), main = muscles[0] || stretch;
+    const pics = Figures.panels(ex, main);
     if (!pics) return null;
     const pic = i => { const p = h('div', { class: 'pic' }); p.innerHTML = pics[i]; return p; };
     if (small) return h('div', { class: 'small-fig', 'aria-hidden': 'true' }, pic(0), pic(1));
-    const cues = Cues[Figures.nameOf(ex.id)].split('|'), view = Figures.view(ex.id), muscles = Engine.musclesOf(ex);
-    return h('div', { class: 'example' },
+    const cues = Cues[Figures.nameOf(ex.id)].split('|'), marked = pics.join('').includes('muscle');
+    const [, , w, tall] = pics[0].match(/viewBox="([^"]+)"/)[1].split(' ').map(Number);
+    const list = (muscles.length ? muscles : [stretch]).map((m, i) => m.toLowerCase() + (!i && marked ? ' (en amarillo)' : '')).join(', ');
+    return h('div', { class: w / tall > 1.1 ? 'example wide' : 'example' },
       h('div', { class: 'positions' }, cues.map((cue, i) => h('figure', null, pic(i), h('figcaption', null, h('strong', null, i ? '2. Después' : '1. Empieza así'), h('span', null, cue))))),
-      (view || muscles.length > 0) && h('p', { class: 'soft small' }, [muscles.length && `Trabaja: ${muscles.join(', ').toLowerCase()}.`, view && view + '.'].filter(Boolean).join(' ')));
+      h('p', { class: 'soft small' }, `${main ? `${muscles.length ? 'Trabaja' : 'Estira'}: ${list}. ` : ''}Visto ${Figures.view(ex.id)}.`));
   }
   // Example shown in lists. Own exercises have none; the empty cell keeps the columns aligned.
   // The name next to it opens the same dialog, so the picture stays out of the tab order.
