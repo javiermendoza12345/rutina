@@ -575,27 +575,39 @@
       h('details', { class: 'small' }, h('summary', null, 'Ver datos en tabla'), h('table', null, h('tbody', null, points.map(p => h('tr', null, h('td', null, fmtDate(p.t)), h('td', null, p.text))).reverse()))));
   }
 
+  // Local calendar day as YYYY-MM-DD, the format of date inputs.
+  const dayKey = d => { const x = new Date(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+
   function bodySection() {
-    const unit = state.profile ? state.profile.unit : 'kg';
+    const unit = state.profile ? state.profile.unit : 'kg', today = dayKey(Date.now());
     const input = h('input', { type: 'number', min: 1, max: 1000, step: 'any', inputmode: 'decimal', 'aria-label': `Peso corporal en ${unit}` });
-    const pts = [...state.body].sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).map(b => { const v = Engine.convert(b.w, b.unit, unit); return { t: Date.parse(b.at), v, text: `${fmt(v)} ${unit}` }; });
+    const day = h('input', { type: 'date', value: today, max: today, 'aria-label': 'Fecha del peso' });
+    const list = [...state.body].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+    const show = b => `${fmt(Engine.convert(b.w, b.unit, unit))} ${unit}`;
+    const pts = list.map(b => ({ t: Date.parse(b.at), v: Engine.convert(b.w, b.unit, unit), text: show(b) }));
+    const row = b => h('tr', null, h('td', null, fmtDate(b.at)), h('td', { class: 'num' }, show(b)),
+      h('td', { class: 'num' }, h('button', { type: 'button', class: 'link small', 'aria-label': `Borrar el peso del ${fmtDate(b.at)}`, onclick: () => {
+        if (!confirm(`¿Borrar el peso del ${fmtDate(b.at)}?`)) return;
+        state.body.splice(state.body.indexOf(b), 1); save(); render();
+      } }, 'Borrar')));
+    const table = rows => h('table', null, h('tbody', null, rows.map(row)));
+    const recent = [...list].reverse();
     return h('section', null, h('h2', null, 'Peso corporal'),
-      h('form', { class: 'inline', onsubmit: ev => {
+      h('form', { class: 'inline', novalidate: true, onsubmit: ev => {
         ev.preventDefault();
-        const w = num(input.value, 1000);
+        const w = num(input.value, 1000), key = day.value;
         if (!w) return toast('Escribe tu peso.');
-        // One entry per day: a second one corrects the first.
-        const today = new Date().toDateString();
-        state.body = state.body.filter(b => new Date(b.at).toDateString() !== today);
-        state.body.push({ at: new Date().toISOString(), w, unit }); save(); render(); toast('Peso guardado');
-      } }, h('label', null, input, unit), h('button', null, 'Guardar peso de hoy')),
-      pts.length > 0 && h('p', null, `Último: ${pts[pts.length - 1].text}`),
-      pts.length > 0 && chartBlock(pts, 'Peso corporal'),
-      pts.length > 0 && h('button', { type: 'button', class: 'link small', onclick: () => {
-        if (!confirm('¿Borrar el último peso registrado?')) return;
-        const last = state.body.reduce((a, b) => Date.parse(b.at) > Date.parse(a.at) ? b : a);
-        state.body.splice(state.body.indexOf(last), 1); save(); render();
-      } }, 'Borrar el último'));
+        if (!key) return toast('Elige la fecha.');
+        if (key > dayKey(Date.now())) return toast('La fecha no puede ser futura.');
+        // Noon keeps past entries on the chosen day. One entry per day: a second one corrects the first.
+        const at = (key === dayKey(Date.now()) ? new Date() : new Date(key + 'T12:00:00')).toISOString();
+        const fixed = state.body.some(b => dayKey(b.at) === key);
+        state.body = state.body.filter(b => dayKey(b.at) !== key);
+        state.body.push({ at, w, unit }); save(); render(); toast(`${fixed ? 'Peso corregido' : 'Peso guardado'}: ${fmtDate(at)}`);
+      } }, h('label', { class: 'with-unit' }, input, unit), day, h('button', null, 'Guardar peso')),
+      pts.length > 1 ? Charts.line(pts, { label: 'Peso corporal', fmt, date: fmtShort }) : h('p', { class: 'soft' }, 'La gráfica aparece cuando tengas pesos de dos días distintos.'),
+      recent.length > 0 && table(recent.slice(0, 5)),
+      recent.length > 5 && h('details', { class: 'small' }, h('summary', null, `Ver ${recent.length - 5} más`), table(recent.slice(5))));
   }
 
   function exerciseSection() {
