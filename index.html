@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>Rutina</title>
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1c2320" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-title" content="Rutina">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="src/style.css">
+</head>
+<body>
+<header class="top">
+  <strong class="brand">Rutina</strong>
+  <nav id="nav" aria-label="Secciones"></nav>
+</header>
+<main id="main" tabindex="-1"></main>
+<div id="timer" class="timer" hidden></div>
+<dialog id="dialog"></dialog>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<footer>
+  <p>Orientación general, no consejo médico. Si tienes una lesión, una enfermedad o dolor al entrenar, consulta antes a un profesional.</p>
+  <p>Datos: <a href="https://github.com/hasaneyldrm/exercises-dataset" target="_blank" rel="noopener noreferrer">exercises-dataset</a> (MIT).<span id="media-credit" hidden> Imágenes y animaciones: © Gym visual, <a href="https://gymvisual.com/" target="_blank" rel="noopener noreferrer">https://gymvisual.com/</a></span></p>
+</footer>
+<script src="data/catalog.js"></script>
+<script>
+// Optional animations: only for the copy opened from disk, never on the web.
+if (location.protocol === 'file:') document.write('<script src="data/media.js"><\/script>');
+</script>
+<script src="src/engine.js"></script>
+<script src="src/app.js"></script>
+</body>
+</html>

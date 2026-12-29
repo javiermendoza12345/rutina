@@ -1,0 +1,183 @@
+# id|nombre|pattern|level 1-3|gear (a+b = needs both)|care (k knee, b lower back, s shoulder, w wrist)|flags (u per side, t timed)
+1685|Sentadilla con alcance arriba|squat|1||k|
+0514|Sentadilla con salto|squat|2||k|
+1759|Sentadilla a una pierna (pistol)|squat|3||k|u
+1760|Sentadilla goblet con mancuerna|squat|1|db|k|
+0413|Sentadilla con mancuernas|squat|1|db|k|
+0534|Sentadilla goblet con kettlebell|squat|1|kb|k|
+1004|Sentadilla con banda|squat|1|band|k|
+0043|Sentadilla completa con barra|squat|2|bb|kb|
+1436|Sentadilla con barra alta|squat|2|bb|kb|
+0042|Sentadilla frontal con barra|squat|3|bb|kbw|
+0739|Prensa de piernas a 45°|squat|1|mach|k|
+0743|Sentadilla hack en máquina|squat|2|mach|k|
+0770|Sentadilla en máquina Smith|squat|1|mach|kb|
+2368|Sentadilla dividida|lunge|1||k|u
+3470|Zancada al frente|lunge|1||k|u
+1460|Zancada caminando|lunge|2||k|u
+3769|Sentadilla cruzada (curtsy)|lunge|2||k|u
+0336|Zancada con mancuernas|lunge|1|db|k|u
+0381|Zancada atrás con mancuernas|lunge|1|db|k|u
+0431|Subida al banco con mancuernas|lunge|1|db+bench|k|u
+0410|Sentadilla búlgara con mancuernas|lunge|2|db+bench|k|u
+0054|Zancada con barra|lunge|2|bb|kb|u
+0078|Zancada atrás con barra|lunge|3|bb|kb|u
+0987|Sentadilla dividida con banda|lunge|1|band|k|u
+1459|Peso muerto rumano con mancuernas|hinge|1|db|b|
+0300|Peso muerto con mancuernas|hinge|1|db|b|
+1757|Peso muerto a una pierna con mancuerna|hinge|2|db|b|u
+0085|Peso muerto rumano con barra|hinge|2|bb|b|
+0032|Peso muerto con barra|hinge|2|bb|b|
+0117|Peso muerto sumo con barra|hinge|3|bb|b|
+0044|Buenos días con barra|hinge|3|bb|b|
+0549|Swing con kettlebell|hinge|2|kb|b|
+1009|Peso muerto piernas rígidas con banda|hinge|1|band|b|
+0196|Tirón de cadera en polea|hinge|1|cable||
+3013|Puente de glúteos en el suelo|glute|1|||
+3561|Puente de glúteos con marcha|glute|2|||u
+3645|Puente de glúteos a una pierna|glute|2|||u
+3523|Puente de glúteos con pies en banco|glute|2|bench||
+1409|Puente de glúteos con barra|glute|1|bb||
+3562|Puente con barra y pies en banco|glute|2|bb+bench||
+1408|Puente de glúteos con banda|glute|1|band||
+0228|Extensión de cadera en polea|glute|1|cable||u
+0585|Extensión de piernas en máquina|quad|1|mach|k|
+0586|Curl femoral acostado en máquina|ham|1|mach||
+0599|Curl femoral sentado en máquina|ham|1|mach||
+0339|Curl femoral acostado con mancuerna|ham|2|db+bench||
+1373|Elevación de talones de pie|calves|1|||
+1387|Elevación de talón a una pierna|calves|2|||u
+0417|Elevación de talones con mancuernas|calves|1|db||
+0409|Elevación de talón a una pierna con mancuerna|calves|2|db||u
+1372|Elevación de talones con barra|calves|2|bb||
+0605|Elevación de talones de pie en máquina|calves|1|mach||
+0594|Elevación de talones sentado en máquina|calves|1|mach||
+1369|Elevación de talones con banda|calves|1|band||
+1375|Elevación de talones en polea|calves|1|cable||
+0493|Flexión inclinada|hpush|1||w|
+3211|Flexión con rodillas apoyadas|hpush|1||w|
+0662|Flexión de brazos|hpush|2||w|
+0279|Flexión declinada|hpush|2||w|
+3294|Flexión arquero|hpush|3||ws|
+0289|Press de banca con mancuernas|hpush|1|db+bench||
+0314|Press inclinado con mancuernas|hpush|1|db+bench||
+0340|Press martillo acostado con mancuernas|hpush|1|db+bench||
+0025|Press de banca con barra|hpush|2|bb+bench|s|
+0047|Press inclinado con barra|hpush|2|bb+bench|s|
+0577|Press de pecho en máquina|hpush|1|mach||
+1299|Press inclinado en máquina|hpush|1|mach||
+0748|Press de banca en Smith|hpush|1|mach+bench|s|
+2144|Press de pecho sentado en polea|hpush|1|cable||
+1254|Press de pecho con banda|hpush|1|band||
+1298|Press en suelo a un brazo con kettlebell|hpush|1|kb||u
+0251|Fondos para pecho|hpush|3|dip|s|
+0308|Aperturas con mancuernas|chest|2|db+bench|s|
+0319|Aperturas inclinadas con mancuernas|chest|2|db+bench|s|
+0596|Aperturas en máquina|chest|1|mach||
+0227|Aperturas de pie en polea|chest|1|cable||
+0179|Aperturas en polea baja|chest|2|cable||
+0405|Press de hombros sentado con mancuernas|vpush|1|db+bench|s|
+0426|Press de hombros de pie con mancuernas|vpush|1|db|s|
+0361|Press de hombros a un brazo|vpush|1|db|s|u
+2137|Press Arnold|vpush|2|db|s|
+0091|Press de hombros sentado con barra|vpush|2|bb+bench|s|
+1456|Press militar de pie con barra|vpush|2|bb|sb|
+0603|Press de hombros en máquina|vpush|1|mach|s|
+0997|Press de hombros con banda|vpush|1|band|s|
+0553|Press militar con dos kettlebells|vpush|2|kb|s|
+3662|Flexión pica a cobra|vpush|2||swb|
+0471|Flexión en parada de manos|vpush|3||sw|
+0334|Elevaciones laterales con mancuernas|side|1|db||
+0396|Elevaciones laterales sentado|side|1|db+bench||
+0178|Elevaciones laterales en polea|side|1|cable||
+0584|Elevaciones laterales en máquina|side|1|mach||
+0977|Elevaciones frontales con banda|side|1|band||
+0383|Pájaros con mancuernas|rear|1|db||
+0380|Elevación posterior con mancuernas|rear|1|db||
+0326|Elevación posterior en banco inclinado|rear|1|db+bench||
+0602|Aperturas inversas en máquina|rear|1|mach||
+0203|Remo para deltoide posterior en polea|rear|1|cable||
+0993|Aperturas inversas con banda|rear|1|band||
+0292|Remo a un brazo con mancuerna|hpull|1|db+bench||u
+0293|Remo inclinado con mancuernas|hpull|1|db|b|
+0327|Remo en banco inclinado con mancuernas|hpull|1|db+bench||
+0027|Remo inclinado con barra|hpull|2|bb|b|
+0118|Remo inclinado con agarre supino|hpull|2|bb|b|
+3017|Remo Pendlay|hpull|3|bb|b|
+2300|Remo invertido con rodillas flexionadas|hpull|1|bb||
+0499|Remo invertido|hpull|2|bb||
+0861|Remo sentado en polea|hpull|1|cable||
+0180|Remo bajo sentado en polea|hpull|1|cable||
+1350|Remo sentado en máquina|hpull|1|mach||
+0606|Remo en T en máquina|hpull|2|mach|b|
+0541|Remo a un brazo con kettlebell|hpull|1|kb||u
+0988|Remo bajo a un brazo con banda|hpull|1|band||u
+3158|Remo de pie sujeto a un poste firme|hpull|1|||
+3167|Remo en cuclillas con toalla|hpull|1||k|
+0652|Dominadas|vpull|2|bar||
+1326|Dominadas supinas|vpull|2|bar||
+1429|Dominadas con agarre ancho|vpull|3|bar|s|
+0970|Dominadas asistidas con banda|vpull|1|bar+band||
+0017|Dominadas asistidas en máquina|vpull|1|mach||
+0198|Jalón al pecho en polea|vpull|1|cable||
+2616|Jalón con agarre en V|vpull|1|cable||
+0245|Jalón con agarre supino|vpull|1|cable||
+0579|Jalón frontal en máquina|vpull|1|mach||
+0974|Jalón cerrado con banda|vpull|1|band||
+0983|Jalón a un brazo con banda|vpull|1|band||u
+0294|Curl de bíceps con mancuernas|biceps|1|db||
+0313|Curl martillo con mancuernas|biceps|1|db||
+0318|Curl inclinado con mancuernas|biceps|2|db+bench||
+0297|Curl concentrado con mancuerna|biceps|1|db||u
+0031|Curl con barra|biceps|1|bb||
+0868|Curl en polea|biceps|1|cable||
+0165|Curl martillo con cuerda en polea|biceps|1|cable||
+0592|Curl predicador en máquina|biceps|1|mach||
+0968|Curl alterno con banda|biceps|1|band||
+1770|Curl concentrado con la pierna|biceps|1|||u
+0200|Extensión de tríceps con cuerda|triceps|1|cable||
+0201|Extensión de tríceps en polea|triceps|1|cable||
+0351|Extensión de tríceps acostado con mancuernas|triceps|1|db+bench||
+0430|Extensión de tríceps de pie con mancuerna|triceps|1|db|s|
+0333|Patada de tríceps con mancuerna|triceps|1|db||
+0060|Rompecráneos con barra|triceps|2|bb+bench||
+0030|Press de banca con agarre cerrado|triceps|2|bb+bench|w|
+0607|Extensión de tríceps en máquina|triceps|1|mach||
+0998|Extensión lateral de tríceps con banda|triceps|1|band||
+2398|Flexión cerrada con rodillas apoyadas|triceps|1||w|
+0259|Flexión cerrada|triceps|2||w|
+0283|Flexión diamante|triceps|3||w|
+0129|Fondos en banco|triceps|2|bench|sw|
+0814|Fondos para tríceps|triceps|2|dip|s|
+0276|Dead bug|core|1|||
+0274|Encogimiento abdominal|core|1||b|
+0872|Encogimiento inverso|core|1|||
+0464|Plancha frontal con giro|core|2|||
+3699|Toque de hombros en plancha|core|2||w|
+0003|Bicicleta abdominal|core|2||b|
+0687|Giro ruso|core|2||b|
+0472|Elevación de piernas colgado|core|3|bar||
+0175|Encogimiento de rodillas en polea|core|2|cable|b|
+0979|Press Pallof con banda|core|1|band||u
+3672|Pasos adelante y atrás|cardio|1|||t
+3636|Rodillas altas contra la pared|cardio|1||k|t
+0630|Escaladores|cardio|1||w|t
+3224|Saltos de tijera (jack)|cardio|1||k|t
+3361|Saltos de patinador|cardio|2||k|t
+1160|Burpees|cardio|2||kwb|t
+2141|Elíptica|cardio|1|mach||t
+3666|Caminata inclinada en cinta|cardio|1|mach||t
+1368|Círculos de tobillo|warmLow|1|||t
+3147|Inclinación pélvica|warmLow|1|||t
+1604|Estiramiento dinámico completo|warmLow|1|||t
+1167|Estiramiento dinámico de pecho|warmUp|1|||t
+1428|Círculos de muñeca|warmUp|1|||t
+3021|Flexión escapular|warmUp|1||w|t
+1511|Estiramiento de isquiotibiales|coolLow|1|||t
+1424|Estiramiento de glúteo sentado|coolLow|1|||t
+0613|Estiramiento de cuádriceps de lado|coolLow|1||k|t
+1407|Estiramiento de pantorrilla en pared|coolLow|1|||t
+1271|Estiramiento de pecho y hombro|coolUp|1|||t
+0643|Estiramiento de tríceps|coolUp|1||s|t
+1346|Estiramiento de dorsales de rodillas|coolUp|1||k|t
+1365|Estiramiento de espalda alta|coolUp|1|||t
