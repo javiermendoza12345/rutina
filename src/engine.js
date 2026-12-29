@@ -340,5 +340,7 @@
     return sets ? { ...item, sets } : item;
   }
 
-  return { BLOCK_WEEKS, WARMUP_MIN, COOLDOWN_MIN, MUSCLE_LIST, GOALS, FOCUS, SPLITS, generate, isSparse, alternatives, prescribe, weeklyVolume, dayMinutes, weekInfo, setsFor, suggest, allowed, isLoaded, defaultKit, loadsFor, loadKind, platesFor, longestGap, gapFactor, convert, oneRep, itemFor };
+  // Main muscles first; empty for warm-ups, stretches and cardio.
+  const musclesOf = ex => Object.entries(MUSCLES[ex.pattern] || {}).sort((a, b) => b[1] - a[1]).map(e => e[0]);
+  return { musclesOf, BLOCK_WEEKS, WARMUP_MIN, COOLDOWN_MIN, MUSCLE_LIST, GOALS, FOCUS, SPLITS, generate, isSparse, alternatives, prescribe, weeklyVolume, dayMinutes, weekInfo, setsFor, suggest, allowed, isLoaded, defaultKit, loadsFor, loadKind, platesFor, longestGap, gapFactor, convert, oneRep, itemFor };
 });

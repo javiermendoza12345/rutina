@@ -56,6 +56,6 @@ const lbToKg = lb => lb / 2.20462;
 test('drawings exist only for catalog exercises and keep their proportions', () => {
   const ids = new Set(db.map(e => e.id));
   for (const id of Object.keys(F.BY_ID)) { assert.ok(ids.has(id), id); assert.ok(F.FIG[F.BY_ID[id]], F.BY_ID[id]); }
-  for (const ex of db) { const svg = F.svg(ex); if (svg) assert.ok(!/NaN|undefined/.test(svg), ex.id); }
-  assert.equal(F.svg({ id: 'cabc', equipment: 'barbell' }), null);
+  for (const ex of db) { const pics = F.panels(ex); if (pics) assert.ok(!/NaN|undefined/.test(pics.join('')), ex.id); }
+  assert.equal(F.panels({ id: 'cabc', equipment: 'barbell' }), null);
 });

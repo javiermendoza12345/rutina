@@ -63,14 +63,16 @@
     return h('img', { class: cls, src: MEDIA.base + MEDIA.files[id][cls === 'gif' ? 1 : 0], alt, loading: 'lazy', onerror: e =>
       e.target.replaceWith(h('div', { class: cls + ' missing' }, cls === 'gif' ? 'La animación necesita internet. Sigue los pasos de abajo.' : '')) });
   }
-  // The drawing is static markup made by figures.js from its own constants.
+  // The drawings are static markup made by figures.js from its own constants.
   function drawing(ex, small) {
-    const svg = Figures.svg(ex);
-    if (!svg) return null;
-    const box = h('div', { class: small ? 'drawing small-fig' : 'drawing', role: 'img', 'aria-label': 'Ejemplo: posición inicial y final' });
-    box.innerHTML = svg;
-    if (!small && Figures.fromAbove(ex.id)) box.append(h('div', { class: 'soft small' }, 'Visto desde arriba'));
-    return box;
+    const pics = Figures.panels(ex);
+    if (!pics) return null;
+    const pic = i => { const p = h('div', { class: 'pic' }); p.innerHTML = pics[i]; return p; };
+    if (small) return h('div', { class: 'small-fig', 'aria-hidden': 'true' }, pic(0), pic(1));
+    const cues = Cues[Figures.nameOf(ex.id)].split('|'), view = Figures.view(ex.id), muscles = Engine.musclesOf(ex);
+    return h('div', { class: 'example' },
+      h('div', { class: 'positions' }, cues.map((cue, i) => h('figure', null, pic(i), h('figcaption', null, h('strong', null, i ? '2. Después' : '1. Empieza así'), h('span', null, cue))))),
+      (view || muscles.length > 0) && h('p', { class: 'soft small' }, [muscles.length && `Trabaja: ${muscles.join(', ').toLowerCase()}.`, view && view + '.'].filter(Boolean).join(' ')));
   }
   // Example shown in lists. Own exercises have none; the empty cell keeps the columns aligned.
   // The name next to it opens the same dialog, so the picture stays out of the tab order.

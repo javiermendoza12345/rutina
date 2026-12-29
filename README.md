@@ -30,7 +30,7 @@ Cada dispositivo guarda sus propios datos. Para pasarlos: Perfil → Guardar res
 - `tools/build-data.js`: une ese archivo con el dataset y genera `data/catalog.js`.
 - `src/engine.js`: reglas del generador y de los pesos, sin interfaz.
 - `src/store.js`: datos guardados y su validación. `src/charts.js`: gráficas. `src/app.js`: interfaz.
-- `src/figures.js`: dibujos esquemáticos propios (posición inicial y final). Los tienen todos menos dos (0228 y 0339): sus instrucciones contradicen su nombre y la app ya no los propone.
+- `src/figures.js`: dibujos propios (posición inicial y final, con flechas). `src/cues.js`: la indicación de cada posición. Los tienen todos menos dos (0228 y 0339): sus instrucciones contradicen su nombre y la app ya no los propone.
 - `revision/`: hoja para que un entrenador valide la clasificación; se genera con `tools/build-review.js`.
 - `sw.js`: modo sin conexión, generado por `tools/build-sw.js`. `tools/build-icons.js` dibuja los iconos.
 - `tests/`: `node --test tests/*.test.js`

@@ -1,7 +1,7 @@
 // Generates sw.js. Run it after changing any app file: the version is a hash of their content.
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const root = path.join(__dirname, '..');
-const FILES = ['index.html', 'manifest.webmanifest', 'src/style.css', 'src/engine.js', 'src/store.js', 'src/figures.js', 'src/charts.js', 'src/app.js', 'data/catalog.js', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
+const FILES = ['index.html', 'manifest.webmanifest', 'src/style.css', 'src/engine.js', 'src/store.js', 'src/figures.js', 'src/cues.js', 'src/charts.js', 'src/app.js', 'data/catalog.js', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 function build() {
   const hash = crypto.createHash('sha256');
