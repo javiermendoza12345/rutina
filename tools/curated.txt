@@ -36,9 +36,9 @@
 3013|Puente de glúteos en el suelo|glute|1|||
 3561|Puente de glúteos con marcha|glute|2|||u
 3645|Puente de glúteos a una pierna|glute|2|||u
-3523|Puente de glúteos con pies en banco|glute|2|bench||
+3523|Empuje de cadera con espalda en banco|glute|2|bench||
 1409|Puente de glúteos con barra|glute|1|bb||
-3562|Puente con barra y pies en banco|glute|2|bb+bench||
+3562|Empuje de cadera con barra, espalda en banco|glute|2|bb+bench||
 1408|Puente de glúteos con banda|glute|1|band||
 0228|Extensión de cadera en polea|glute|1|cable||u
 0585|Extensión de piernas en máquina|quad|1|mach|k|

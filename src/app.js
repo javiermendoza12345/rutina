@@ -8,11 +8,14 @@
   const DEFAULT = { goal: 'muscle', level: 1, days: 3, minutes: 45, gear: [], care: [], focus: 'none', unit: 'kg' };
 
   // ---------- state ----------
-  let INDEX, DB; // catalog plus own exercises; DB leaves out the deleted ones
+  // INDEX: catalog plus own exercises. DB: what can be offered, without deleted ones nor
+  // catalog entries whose doubtful steps left them without a drawing.
+  let INDEX, DB;
+  const doubtful = ex => !Figures.has(ex.id) && !state.custom.some(c => c.id === ex.id);
   function reindex() {
     INDEX = Store.indexOf(state.custom);
     const gone = new Set(state.custom.filter(c => c.archived).map(c => c.id));
-    DB = [...INDEX.values()].filter(e => !gone.has(e.id));
+    DB = [...INDEX.values()].filter(e => !gone.has(e.id) && !doubtful(e));
   }
   let state = Store.empty();
   let loadError = false;
@@ -61,13 +64,21 @@
       e.target.replaceWith(h('div', { class: cls + ' missing' }, cls === 'gif' ? 'La animación necesita internet. Sigue los pasos de abajo.' : '')) });
   }
   // The drawing is static markup made by figures.js from its own constants.
-  function drawing(ex) {
+  function drawing(ex, small) {
     const svg = Figures.svg(ex);
     if (!svg) return null;
-    const box = h('div', { class: 'drawing', role: 'img', 'aria-label': 'Dibujo: posición inicial y final' });
+    const box = h('div', { class: small ? 'drawing small-fig' : 'drawing', role: 'img', 'aria-label': 'Ejemplo: posición inicial y final' });
     box.innerHTML = svg;
+    if (!small && Figures.fromAbove(ex.id)) box.append(h('div', { class: 'soft small' }, 'Visto desde arriba'));
     return box;
   }
+  // Example shown in lists. Own exercises have none; the empty cell keeps the columns aligned.
+  // The name next to it opens the same dialog, so the picture stays out of the tab order.
+  const thumb = (ex, open) => {
+    if (MEDIA && MEDIA.files[ex.id]) return media(ex.id, 'thumb', '');
+    const fig = drawing(ex, true);
+    return fig && open ? h('button', { type: 'button', class: 'fig-open', tabindex: -1, 'aria-hidden': 'true', onclick: open }, fig) : fig || h('span');
+  };
   const kit = () => state.kit && state.kit.unit === state.profile.unit ? state.kit : Engine.defaultKit(state.profile.unit);
   const kg = w => `${fmt(w)} ${state.profile.unit}`;
   const logTimes = () => state.logs.map(l => Date.parse(l.at));
@@ -290,7 +301,7 @@
         d.items.map((it, i) => {
           const ex = INDEX.get(it.id);
           if (editing === n) return editRow(d, it, i);
-          return h('div', { class: 'ex' }, media(ex.id, 'thumb', ''),
+          return h('div', { class: 'ex' }, thumb(ex, () => showExercise(ex.id)),
             h('div', null, h('button', { type: 'button', class: 'link name', style: 'padding:0;text-align:left;min-height:28px', onclick: () => showExercise(ex.id) }, ex.name), h('div', { class: 'dose soft small' }, dose(it, week))),
             h('button', { type: 'button', 'aria-label': 'Cambiar ' + ex.name, onclick: () => showSwap(n, i) }, 'Cambiar'));
         }),
@@ -364,7 +375,7 @@
     const list = h('div');
     const draw = q => {
       const hits = pool.filter(e => plainText(e.name + ' ' + OPTIONS.pattern[e.pattern]).includes(plainText(q)));
-      list.replaceChildren(...hits.map(e => h('div', { class: 'ex plain' }, h('div', null, h('div', { class: 'name' }, e.name), h('div', { class: 'soft small' }, OPTIONS.pattern[e.pattern])),
+      list.replaceChildren(...hits.map(e => h('div', { class: 'ex' }, thumb(e), h('div', null, h('div', { class: 'name' }, e.name), h('div', { class: 'soft small' }, OPTIONS.pattern[e.pattern])),
         h('button', { type: 'button', 'aria-label': 'Agregar ' + e.name, onclick: () => add(e.id) }, 'Agregar'))));
       if (!hits.length) list.append(h('p', { class: 'soft' }, 'Nada coincide con tu búsqueda, equipo y nivel.'));
     };
@@ -392,13 +403,14 @@
     openDialog(h('h2', null, ex.name), ex.en && h('p', { class: 'soft small' }, ex.en), !MEDIA && drawing(ex), media(ex.id, 'gif', 'Animación: ' + ex.name),
       MEDIA && MEDIA.files[id] && h('p', { class: 'credit' }, '© Gym visual, https://gymvisual.com/'), 
       ex.steps.length ? h('ol', null, ex.steps.map(s => h('li', null, s))) : h('p', { class: 'soft' }, 'Este ejercicio no tiene pasos escritos.'),
+      doubtful(ex) && h('p', { class: 'notice' }, 'Las instrucciones de este ejercicio no son claras y no tiene dibujo. Es mejor cambiarlo por otro.'),
       state.notes[id] && h('p', null, h('strong', null, 'Tu nota: '), state.notes[id]));
   }
   function chooser(curId, takenIds, extra, onPick) {
     const alts = Engine.alternatives(DB, curId, state.profile, takenIds);
     openDialog(h('h2', null, 'Cambiar ' + INDEX.get(curId).name), alts.length > 0 && extra,
       h('p', { class: 'soft small' }, alts.length ? 'Opciones para un trabajo parecido, con tu equipo y nivel.' : 'No hay otra opción con tu equipo, nivel y zonas a cuidar. Puedes ampliarlos en Perfil.'),
-      ...alts.map(ex => h('div', { class: 'ex' }, media(ex.id, 'thumb', ''), h('div', { class: 'name' }, ex.name),
+      ...alts.map(ex => h('div', { class: 'ex' }, thumb(ex), h('div', { class: 'name' }, ex.name),
         h('button', { type: 'button', 'aria-label': 'Elegir ' + ex.name, onclick: () => { onPick(ex); $('dialog').close(); render(); toast('Ejercicio cambiado'); } }, 'Elegir'))));
   }
   function showSwap(dayN, itemN) {
@@ -533,6 +545,7 @@
       } }, state.notes[it.id] || ''));
       return h('section', { class: 'set-ex' },
         h('div', { class: 'set-head' }, media(ex.id, 'thumb', ''), h('div', { class: 'grow' }, h('h3', null, ex.name), h('div', { class: 'soft small' }, dose(it, s.week)), tip && h('div', { class: 'tip small' }, tip), hint)),
+        !MEDIA && drawing(ex),
         h('div', { class: 'links' }, h('button', { type: 'button', class: 'link small', 'aria-label': 'Ver técnica de ' + ex.name, onclick: () => showExercise(ex.id) }, 'Ver técnica'),
           h('button', { type: 'button', class: 'link small', 'aria-label': 'Cambiar ' + ex.name, onclick: () => showSessionSwap(n) }, 'Cambiar')),
         note, rows);

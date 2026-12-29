@@ -5,7 +5,7 @@ Generador de rutinas de ejercicio en español. Se usa de dos formas:
 - **Computadora:** doble clic en `index.html`, sin servidor ni cuenta.
 - **Celular:** publicada en una dirección HTTPS, se instala como app y funciona sin conexión.
 
-La versión publicada explica cada ejercicio con pasos escritos y, en muchos casos, un dibujo esquemático propio. No usa imágenes ni animaciones de terceros.
+La versión publicada explica cada ejercicio con pasos escritos y un dibujo esquemático propio, visible en el plan y al entrenar. No usa imágenes ni animaciones de terceros.
 
 ## Qué hace
 - Crea un bloque de 4 semanas según objetivo, experiencia, días, tiempo, equipo, prioridad y zonas a cuidar.
@@ -30,7 +30,7 @@ Cada dispositivo guarda sus propios datos. Para pasarlos: Perfil → Guardar res
 - `tools/build-data.js`: une ese archivo con el dataset y genera `data/catalog.js`.
 - `src/engine.js`: reglas del generador y de los pesos, sin interfaz.
 - `src/store.js`: datos guardados y su validación. `src/charts.js`: gráficas. `src/app.js`: interfaz.
-- `src/figures.js`: dibujos esquemáticos propios (posición inicial y final). Solo los tienen los ejercicios en los que el esquema es claro.
+- `src/figures.js`: dibujos esquemáticos propios (posición inicial y final). Los tienen todos menos dos (0228 y 0339): sus instrucciones contradicen su nombre y la app ya no los propone.
 - `revision/`: hoja para que un entrenador valide la clasificación; se genera con `tools/build-review.js`.
 - `sw.js`: modo sin conexión, generado por `tools/build-sw.js`. `tools/build-icons.js` dibuja los iconos.
 - `tests/`: `node --test tests/*.test.js`

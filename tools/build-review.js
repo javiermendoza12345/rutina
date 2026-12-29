@@ -8,8 +8,8 @@ const EXTRA = { warmLow: 'Calentamiento, tren inferior', warmUp: 'Calentamiento,
 const DOUBTS = {
   '0339': 'Los pasos no describen un curl femoral con mancuerna.',
   '0987': 'Los pasos hablan de pie trasero elevado; el nombre no.',
-  '3523': 'El nombre dice pies en banco; los pasos, espalda en banco.',
-  '3562': 'Confirmar si el banco va en los pies o en la espalda.',
+  '3523': 'El nombre original dice pies en banco; la app sigue los pasos, con la espalda en el banco.',
+  '3562': 'El nombre original dice pies en banco; la app sigue los pasos, con la espalda en el banco.',
   '0228': 'Los pasos indican dar la espalda a la polea; suele hacerse de frente.',
   '2300': 'El nombre dice rodillas flexionadas; los pasos, cuerpo recto.',
   '0292': 'La app pide banco, pero los pasos se hacen de pie sin apoyo.'
