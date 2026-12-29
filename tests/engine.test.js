@@ -55,16 +55,47 @@ test('focus raises volume of the chosen muscle', () => {
   assert.ok(arms['Bíceps'] + arms['Tríceps'] > base['Bíceps'] + base['Tríceps']);
 });
 
+const O = (unit = 'kg', extra) => ({ unit, kit: E.defaultKit(unit), ...extra });
+const last = (w, ...r) => ({ unit: 'kg', sets: r.map(x => Array.isArray(x) ? { w, r: x[0], e: x[1] } : { w, r: x }) });
+const bench = index.get('0025'), item = { id: '0025', sets: 3, lo: 8, hi: 12, rest: 90 };
+
 test('double progression', () => {
-  const ex = index.get('0025'), item = { id: '0025', sets: 3, lo: 8, hi: 12, rest: 90 };
-  const last = (w, ...r) => ({ unit: 'kg', sets: r.map(x => ({ w, r: x })) });
-  assert.equal(E.suggest(item, ex, null, 'kg').kind, 'first');
-  assert.deepEqual(E.suggest(item, ex, last(40, 12, 12, 12), 'kg'), { weight: 42.5, reps: 8, kind: 'up' });
-  assert.deepEqual(E.suggest(item, ex, last(40, 10, 9, 9), 'kg'), { weight: 40, reps: 10, kind: 'reps' });
-  assert.equal(E.suggest(item, ex, last(40, 12), 'kg').kind, 'reps');
-  assert.equal(E.suggest(item, ex, last(40, 6, 5, 5), 'kg').kind, 'down');
-  assert.equal(E.suggest(item, ex, last(40, 12, 12, 12), 'kg', true).weight, 35);
-  assert.equal(E.suggest(item, ex, last(40, 10, 9, 9), 'lb').weight, 90);
+  assert.equal(E.suggest(item, bench, null, O()).kind, 'first');
+  assert.deepEqual(E.suggest(item, bench, last(40, 12, 12, 12), O()), { weight: 42.5, reps: 8, kind: 'up' });
+  assert.deepEqual(E.suggest(item, bench, last(40, 10, 9, 9), O()), { weight: 40, reps: 10, kind: 'reps' });
+  assert.equal(E.suggest(item, bench, last(40, 12), O()).kind, 'reps');
+  assert.equal(E.suggest(item, bench, last(40, 6, 5, 5), O()).kind, 'down');
+  assert.equal(E.suggest(item, bench, last(40, 12, 12, 12), O('kg', { deload: true })).weight, 35);
+  assert.equal(E.suggest(item, bench, last(40, 10, 9, 9), O('lb')).weight, 90);
+  assert.equal(E.suggest(item, index.get('0043'), last(60, 12, 12, 12), O()).weight, 65);
+});
+
+test('effort changes the suggestion', () => {
+  assert.equal(E.suggest(item, bench, last(40, [12, 3], [12, 3], [12, 3]), O()).kind, 'hold');
+  assert.deepEqual(E.suggest(item, bench, last(40, [10, 1], [10, 1], [10, 1]), O()), { weight: 42.5, reps: 8, kind: 'easy' });
+  assert.equal(E.suggest(item, bench, last(40, [10, 2], [10, 1], [10, 1]), O()).kind, 'reps');
+  assert.equal(E.suggest(item, bench, last(40, [7, 3], [7, 3], [7, 3]), O()).kind, 'down');
+});
+
+test('only suggests weights that exist', () => {
+  const home = { unit: 'kg', bar: 10, plates: [{ w: 10, n: 1 }, { w: 5, n: 2 }], db: [5, 10], kb: [], step: 5 };
+  assert.deepEqual(E.loadsFor(bench, home), [10, 20, 30, 40, 50]);
+  assert.deepEqual(E.platesFor(50, home), [10, 5, 5]);
+  assert.deepEqual(E.platesFor(30, home), [10]);
+  assert.equal(E.platesFor(60, home), null);
+  assert.equal(E.platesFor(100, E.defaultKit('kg')).reduce((a, b) => a + b), 40);
+  const curl = index.get('0294'), it = { id: '0294', sets: 3, lo: 10, hi: 15, rest: 60 }, o = { unit: 'kg', kit: home };
+  assert.deepEqual(E.suggest(it, curl, last(5, 15, 15, 15), o), { weight: 5, reps: 16, kind: 'bridge', next: 10 });
+  assert.equal(E.suggest(it, curl, last(5, 18, 18, 18), o).weight, 10);
+  assert.equal(E.suggest(it, curl, last(10, 18, 18, 18), o).kind, 'max');
+});
+
+test('a break lowers the load', () => {
+  const d = n => n * 86400000;
+  assert.equal(E.longestGap(d(0), [d(3), d(6)], d(8)), 3);
+  assert.equal(E.longestGap(d(0), [d(3), d(33)], d(34)), 30);
+  assert.deepEqual(E.suggest(item, bench, last(100, 12, 12, 12), O('kg', { gap: 15 })), { weight: 90, reps: 8, kind: 'back' });
+  assert.equal(E.suggest(item, bench, last(100, 12, 12, 12), O('kg', { gap: 60 })).weight, 70);
 });
 
 test('alternatives respect the profile and skip exercises already in the day', () => {

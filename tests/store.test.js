@@ -1,0 +1,61 @@
+const test = require('node:test');
+const assert = require('node:assert');
+const S = require('../src/store.js');
+const E = require('../src/engine.js');
+const F = require('../src/figures.js');
+const { exercises: db } = require('../data/catalog.js');
+
+const profile = { goal: 'muscle', level: 2, days: 3, minutes: 45, gear: ['db'], care: [], focus: 'none', unit: 'kg' };
+const log = (at, w = 10, r = 10) => ({ at, plan: '1', name: 'A', week: 1, unit: 'kg', items: [{ id: '0294', sets: [{ w, r, done: true }] }] });
+
+test('state saved by the first version still loads', () => {
+  const old = { profile, plan: { id: '1', ...E.generate(db, profile, 1) }, logs: [log('2026-12-29T10:00:00Z')], session: null };
+  const s = S.sanitize(JSON.parse(JSON.stringify(old)));
+  assert.equal(s.logs.length, 1);
+  assert.deepEqual(s.custom, []);
+  assert.deepEqual(S.sanitize(JSON.parse(JSON.stringify(s))), s);
+});
+
+test('own exercises are used by the generator and survive a backup', () => {
+  const c = S.cleanCustom({ id: 'cabc', name: ' Remo casero ', pattern: 'hpull', kind: 'db', perSide: true, care: ['back', 'x'], steps: 'Uno\n\nDos' });
+  const ex = S.toExercise(c);
+  assert.deepEqual([ex.name, ex.steps, ex.care], ['Remo casero', ['Uno', 'Dos'], ['back']]);
+  const plan = E.generate([ex, ...db.filter(e => e.pattern !== 'hpull' && e.pattern !== 'vpull')], profile, 1);
+  assert.ok(plan.days.some(d => d.items.some(i => i.id === 'cabc')));
+  const s = S.sanitize({ logs: [], profile, custom: [c], plan: { id: '1', ...plan } });
+  assert.equal(s.custom.length, 1);
+});
+
+test('bad data is rejected', () => {
+  for (const bad of [null, {}, { logs: [{ at: 'x', items: [] }] }, { logs: [], custom: [{ id: '<img>', name: 'a', pattern: 'squat', kind: 'db' }] },
+    { logs: [{ ...log('2026-01-01'), items: [{ id: 'nope', sets: [] }] }] }]) assert.throws(() => S.sanitize(bad));
+  assert.equal(S.parsePlates('20, abc'), null);
+  assert.equal(S.parseWeights('5 -3'), null);
+  assert.deepEqual(S.parsePlates('20, 10x2; 2.5'), [{ w: 20, n: 0 }, { w: 10, n: 2 }, { w: 2.5, n: 0 }]);
+});
+
+test('backup reminder', () => {
+  const now = Date.parse('2026-12-29T12:00:00Z'), s = S.empty();
+  assert.equal(S.backupDue(s, now), false);
+  s.logs = [log('2026-12-28T10:00:00Z')];
+  assert.equal(S.backupDue(s, now), false);
+  s.logs = [log('2026-12-10T10:00:00Z')];
+  assert.equal(S.backupDue(s, now), true);
+  s.backup.snooze = '2027-01-02T00:00:00Z';
+  assert.equal(S.backupDue(s, now), false);
+  s.backup = { at: '2026-12-11T00:00:00Z', snooze: null };
+  assert.equal(S.backupDue(s, now), false);
+});
+
+test('records convert units', () => {
+  const r = S.records([log('2026-01-01', 20, 10), { ...log('2026-01-02', 50, 5), unit: 'lb' }], '0294', 'kg');
+  assert.deepEqual([r.n, r.weight, r.reps], [2, lbToKg(50), 10]);
+});
+const lbToKg = lb => lb / 2.20462;
+
+test('drawings exist only for catalog exercises and keep their proportions', () => {
+  const ids = new Set(db.map(e => e.id));
+  for (const id of Object.keys(F.BY_ID)) { assert.ok(ids.has(id), id); assert.ok(F.FIG[F.BY_ID[id]], F.BY_ID[id]); }
+  for (const ex of db) { const svg = F.svg(ex); if (svg) assert.ok(!/NaN|undefined/.test(svg), ex.id); }
+  assert.equal(F.svg({ id: 'cabc', equipment: 'barbell' }), null);
+});

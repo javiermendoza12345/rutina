@@ -5,14 +5,16 @@ Generador de rutinas de ejercicio en español. Se usa de dos formas:
 - **Computadora:** doble clic en `index.html`, sin servidor ni cuenta.
 - **Celular:** publicada en una dirección HTTPS, se instala como app y funciona sin conexión.
 
-La versión publicada explica cada ejercicio con pasos escritos, sin imágenes ni animaciones.
+La versión publicada explica cada ejercicio con pasos escritos y, en muchos casos, un dibujo esquemático propio. No usa imágenes ni animaciones de terceros.
 
 ## Qué hace
 - Crea un bloque de 4 semanas según objetivo, experiencia, días, tiempo, equipo, prioridad y zonas a cuidar.
-- Permite cambiar cualquier ejercicio por otro equivalente que se ajuste al perfil.
-- Registra series, pesos y repeticiones, con temporizador de descanso.
-- Sugiere cuándo subir, mantener o bajar el peso (doble progresión) y baja la carga en la semana 4.
-- Muestra las series semanales por músculo y el historial; imprime la rutina y exporta/importa un respaldo.
+- Permite cambiar ejercicios en el plan o a mitad del entrenamiento, y agregar, quitar, reordenar o ajustar los de cada día.
+- Registra series, pesos, repeticiones, esfuerzo y notas, con temporizador de descanso. Lo guardado se puede corregir.
+- Sugiere el siguiente peso solo entre los que tienes y dice qué discos poner por lado.
+- Tiene en cuenta el esfuerzo, la semana de descarga y las pausas de dos semanas o más.
+- Muestra gráficas, récords, peso corporal y series semanales por músculo.
+- Admite ejercicios propios, imprime la rutina, guarda e importa respaldos, y recuerda hacerlos.
 
 ## Instalar en el celular
 Los navegadores solo permiten instalar y usar sin conexión páginas servidas por HTTPS. Sube la carpeta a un alojamiento estático (por ejemplo, GitHub Pages) y abre la dirección en el celular:
@@ -26,7 +28,10 @@ Cada dispositivo guarda sus propios datos. Para pasarlos: Perfil → Guardar res
 ## Estructura
 - `tools/curated.txt`: ejercicios elegidos, con nombre en español, patrón, nivel, equipo y zonas que cargan. **Aquí se agregan ejercicios.**
 - `tools/build-data.js`: une ese archivo con el dataset y genera `data/catalog.js`.
-- `src/engine.js`: reglas del generador, sin interfaz. `src/app.js`: interfaz.
+- `src/engine.js`: reglas del generador y de los pesos, sin interfaz.
+- `src/store.js`: datos guardados y su validación. `src/charts.js`: gráficas. `src/app.js`: interfaz.
+- `src/figures.js`: dibujos esquemáticos propios (posición inicial y final). Solo los tienen los ejercicios en los que el esquema es claro.
+- `revision/`: hoja para que un entrenador valide la clasificación; se genera con `tools/build-review.js`.
 - `sw.js`: modo sin conexión, generado por `tools/build-sw.js`. `tools/build-icons.js` dibuja los iconos.
 - `tests/`: `node --test tests/*.test.js`
 

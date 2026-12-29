@@ -185,7 +185,7 @@
 
       if (profile.goal === 'fatloss') {
         const c = pick(db, 'cardio', profile, ids, used, rand);
-        if (c) { ids.add(c.id); day.items.push(c.gear.includes('mach') ? { id: c.id, sets: 1, work: 480, rest: 0 } : { id: c.id, sets: 6, work: 30, rest: 30 }); }
+        if (c) { ids.add(c.id); day.items.push(itemFor(c, profile)); }
       }
       const slots = slotsFor(def, profile.focus);
       for (const slot of slots) {
@@ -236,30 +236,109 @@
 
   const convert = (w, from, to) => from === to ? w : from === 'kg' ? w * 2.20462 : w / 2.20462;
 
-  // Double progression: fill the rep range first, then add load.
-  function suggest(item, ex, last, unit, deload) {
+  // ---------- real weights ----------
+  const DEFAULT_KIT = {
+    kg: { unit: 'kg', bar: 20, plates: [25, 20, 15, 10, 5, 2.5, 1.25].map(w => ({ w, n: 0 })), db: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, ...range(12.5, 50, 2.5)], kb: [4, 6, 8, 10, 12, 16, 20, 24, 28, 32], step: 2.5 },
+    lb: { unit: 'lb', bar: 45, plates: [45, 35, 25, 10, 5, 2.5].map(w => ({ w, n: 0 })), db: range(5, 120, 5), kb: [10, 15, 20, 25, 30, 35, 45, 55, 70], step: 5 }
+  };
+  function range(from, to, step) { const r = []; for (let x = from; x <= to; x += step) r.push(x); return r; }
+  const defaultKit = unit => JSON.parse(JSON.stringify(DEFAULT_KIT[unit]));
+
+  // Every load one side of the bar can hold, with the fewest plates. n = pairs owned, 0 = no limit.
+  let sideKey = '', sideCache = null;
+  function sideLoads(kit) {
+    const key = JSON.stringify([kit.unit, kit.plates]);
+    if (key === sideKey) return sideCache;
+    const max = kit.unit === 'kg' ? 200 : 450;
+    let sums = new Map([[0, []]]);
+    for (const { w, n } of [...kit.plates].sort((x, y) => y.w - x.w)) {
+      const next = new Map(sums);
+      for (const [sum, used] of sums) {
+        for (let k = 1; (!n || k <= n) && sum + k * w <= max; k++) {
+          const t = Math.round((sum + k * w) * 100) / 100, prev = next.get(t);
+          if (!prev || prev.length > used.length + k) next.set(t, [...used, ...Array(k).fill(w)]);
+        }
+      }
+      sums = next;
+    }
+    sideKey = key; sideCache = sums;
+    return sums;
+  }
+
+  const loadKind = ex => ({ barbell: 'bb', dumbbell: 'db', kettlebell: 'kb' })[ex.equipment] || 'stack';
+  function loadsFor(ex, kit) {
+    const kind = loadKind(ex);
+    if (kind === 'bb') return [...sideLoads(kit).keys()].map(s => kit.bar + 2 * s).sort((a, b) => a - b);
+    if (kind !== 'stack' && kit[kind].length) return kit[kind];
+    return range(kit.step, kit.unit === 'kg' ? 400 : 900, kit.step);
+  }
+  // Plates per side for a total weight, or null when it cannot be built.
+  function platesFor(total, kit) {
+    return sideLoads(kit).get(Math.round((total - kit.bar) / 2 * 100) / 100) || null;
+  }
+  const EPS = 1e-6;
+  const atMost = (loads, w) => loads.filter(x => x <= w + EPS).pop() || loads[0];
+  const nearest = (loads, w) => loads.reduce((a, b) => Math.abs(b - w) < Math.abs(a - w) ? b : a);
+
+  // ---------- breaks ----------
+  const DAY = 86400000;
+  // Longest stretch without training since a given date, in days.
+  function longestGap(since, dates, now) {
+    let prev = since, max = 0;
+    for (const t of [...dates.filter(d => d > since && d < now).sort((a, b) => a - b), now]) { max = Math.max(max, t - prev); prev = t; }
+    return Math.floor(max / DAY);
+  }
+  const gapFactor = days => days >= 56 ? 0.7 : days >= 28 ? 0.8 : days >= 14 ? 0.9 : 1;
+
+  // Double progression: fill the rep range first, then add load. Set effort (e): 1 easy, 2 good, 3 limit.
+  function suggest(item, ex, last, opts) {
     if (ex.timed) return null;
+    const { unit, kit, deload = false, gap = 0 } = opts;
     const sets = last ? last.sets.filter(s => s.r > 0) : [];
     if (!sets.length) return { weight: null, reps: item.lo, kind: 'first' };
     const top = Math.max(...sets.map(s => s.w || 0));
     const minReps = Math.min(...sets.map(s => s.r));
-    const step = unit === 'kg' ? 2.5 : 5;
-    const round = w => Math.max(step, Math.round(w / step) * step);
+    const rated = sets.filter(s => s.e);
+    const hard = rated.length > 0 && rated.filter(s => s.e === 3).length * 2 > rated.length;
+    const easy = rated.length === sets.length && rated.every(s => s.e === 1);
+    const back = gapFactor(gap);
     if (!top) {
+      if (back < 1) return { weight: null, reps: item.lo, kind: 'back' };
       if (deload) return { weight: null, reps: item.lo, kind: 'deload' };
-      if (minReps >= item.hi) return { weight: null, reps: item.hi, kind: 'harder' };
+      if (minReps >= item.hi) return { weight: null, reps: item.hi, kind: hard ? 'hold' : 'harder' };
+      if (hard) return { weight: null, reps: minReps, kind: 'hold' };
       return { weight: null, reps: Math.max(item.lo, minReps + 1), kind: 'reps' };
     }
-    const w = convert(top, last.unit, unit);
-    if (deload) return { weight: round(w * 0.9), reps: item.lo, kind: 'deload' };
-    const enough = sets.length >= item.sets;
-    if (enough && minReps >= item.hi) {
-      const inc = step * (['squat', 'hinge'].includes(ex.pattern) && ex.gear.includes('bb') ? 2 : 1);
-      return { weight: round(w) + inc, reps: item.lo, kind: 'up' };
+    const loads = loadsFor(ex, kit), w = convert(top, last.unit, unit);
+    if (back < 1) return { weight: atMost(loads, w * back), reps: item.lo, kind: 'back' };
+    if (deload) return { weight: atMost(loads, w * 0.9), reps: item.lo, kind: 'deload' };
+    const cur = nearest(loads, w);
+    const full = sets.length >= item.sets && minReps >= item.hi;
+    const early = sets.length >= item.sets && easy && minReps >= Math.ceil((item.lo + item.hi) / 2);
+    if (full && hard) return { weight: cur, reps: item.hi, kind: 'hold' };
+    if (full || early) {
+      const next = loads.find(x => x > cur + EPS);
+      if (!next) return { weight: cur, reps: minReps + 1, kind: 'max' };
+      // Big jumps (light dumbbells, small home sets) need extra reps first.
+      if (next > cur * 1.15 && minReps < item.hi + 3) return { weight: cur, reps: minReps + 1, kind: 'bridge', next };
+      const big = full && loadKind(ex) === 'bb' && ['squat', 'hinge'].includes(ex.pattern);
+      return { weight: big ? Math.max(next, atMost(loads, cur + (unit === 'kg' ? 5 : 10))) : next, reps: item.lo, kind: full ? 'up' : 'easy' };
     }
-    if (minReps < item.lo - 1) return { weight: round(w * 0.95), reps: item.lo, kind: 'down' };
-    return { weight: round(w), reps: Math.min(item.hi, Math.max(item.lo, minReps + 1)), kind: 'reps' };
+    if (minReps < item.lo - 1 || (hard && minReps < item.lo)) return { weight: atMost(loads, w * 0.95), reps: item.lo, kind: 'down' };
+    if (hard) return { weight: cur, reps: Math.max(item.lo, minReps), kind: 'hold' };
+    return { weight: cur, reps: Math.min(item.hi, Math.max(item.lo, minReps + 1)), kind: 'reps' };
   }
 
-  return { BLOCK_WEEKS, WARMUP_MIN, COOLDOWN_MIN, MUSCLE_LIST, GOALS, FOCUS, SPLITS, generate, isSparse, alternatives, prescribe, weeklyVolume, dayMinutes, weekInfo, setsFor, suggest, allowed, isLoaded };
+  // Epley estimate; unreliable above 12 reps, so those sets are skipped.
+  const oneRep = s => s.w > 0 && s.r > 0 && s.r <= 12 ? (s.r === 1 ? s.w : s.w * (1 + s.r / 30)) : 0;
+
+  const cardioDose = ex => ex.gear.includes('mach') ? { sets: 1, work: 480, rest: 0 } : { sets: 6, work: 30, rest: 30 };
+  // Plan entry for any exercise, timed or not.
+  function itemFor(ex, profile, sets) {
+    if (ex.timed) return { id: ex.id, ...cardioDose(ex) };
+    const item = prescribe(ex, profile);
+    return sets ? { ...item, sets } : item;
+  }
+
+  return { BLOCK_WEEKS, WARMUP_MIN, COOLDOWN_MIN, MUSCLE_LIST, GOALS, FOCUS, SPLITS, generate, isSparse, alternatives, prescribe, weeklyVolume, dayMinutes, weekInfo, setsFor, suggest, allowed, isLoaded, defaultKit, loadsFor, loadKind, platesFor, longestGap, gapFactor, convert, oneRep, itemFor };
 });
