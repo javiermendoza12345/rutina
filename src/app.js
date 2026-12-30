@@ -61,7 +61,24 @@
   const SOURCE = 'hasaneyldrm/exercises-dataset', COMMIT = '7455efae41b330c265e7cd4b78dfa848e7ce5ebd', CLIP_KEY = 'rutina.clips';
   let clips = {};
   try { clips = JSON.parse(localStorage.getItem(CLIP_KEY)) || {}; } catch (e) { /* fetched again below */ }
-  const clipUrl = id => state.examples !== 'own' && /^\d{4}-\w+$/.test(clips[id]) ? `https://raw.githubusercontent.com/${SOURCE}/${COMMIT}/videos/${clips[id]}.gif` : null;
+  const clipUrl = (id, still) => state.examples !== 'own' && /^\d{4}-\w+$/.test(clips[id]) ? `https://raw.githubusercontent.com/${SOURCE}/${COMMIT}/${still ? 'images' : 'videos'}/${clips[id]}.${still ? 'jpg' : 'gif'}` : null;
+  const moves = () => state.motion == null ? !matchMedia('(prefers-reduced-motion: reduce)').matches : state.motion;
+  // One clock for the whole page, so lists and the open exercise always show the same kind of example.
+  const HOLD = 700, MOVE = 1100, TURN = 4 * (HOLD + MOVE);
+  const syncTurn = () => document.body.classList.toggle('clips', moves() && (state.examples === 'set' || (state.examples === 'mix' && Math.floor(performance.now() / TURN) % 2 === 1)));
+  setInterval(syncTurn, 200);
+  // Drawing and dataset picture in the same place. Until the picture loads, or without a connection, the drawing stays.
+  function stage(own, ex, still) {
+    const src = clipUrl(ex.id, still);
+    if (!src) return own;
+    const box = h('div', { class: 'stage' }, own), clip = h('div', { class: 'clip' },
+      h('img', { src, width: 180, height: 180, alt: still ? '' : 'Animación: ' + ex.name, loading: still ? 'lazy' : null, onload: () => box.classList.add('ready'), onerror: () => clip.remove() }),
+      !still && h('span', { class: 'credit' }, CREDIT));
+    box.append(clip);
+    return box;
+  }
+  const CREDIT = '© Gym visual — https://gymvisual.com/';
+  const listCredit = () => state.examples !== 'own' && h('p', { class: 'soft small' }, 'Imágenes: ' + CREDIT);
   async function loadClips() {
     const r = await fetch(`https://api.github.com/repos/${SOURCE}/git/trees/${COMMIT}:videos`);
     if (!r.ok) throw new Error('HTTP ' + r.status);
@@ -74,16 +91,16 @@
   function examplesForm() {
     const status = h('p', { class: 'soft small', 'aria-live': 'polite' });
     const pick = async v => {
-      state.examples = v; save(); showCredit(); status.textContent = '';
+      state.examples = v; save(); showCredit(); syncTurn(); status.textContent = '';
       if (v === 'own' || Object.keys(clips).length) return;
       status.textContent = 'Buscando las animaciones…';
-      try { await loadClips(); status.textContent = 'Listo. Las verás al abrir un ejercicio y al entrenar.'; }
+      try { await loadClips(); status.textContent = 'Listo. Las verás en las listas, al abrir un ejercicio y al entrenar.'; }
       catch (e) { status.textContent = 'No se pudo conectar. Mientras tanto verás los dibujos; vuelve a elegir la opción cuando tengas internet.'; }
     };
     return h('section', null, h('h2', null, 'Ejemplos de los ejercicios'),
       h('div', { class: 'chips' }, Object.entries(Store.EXAMPLES).map(([v, label]) => h('label', { class: 'chip' },
         h('input', { type: 'radio', name: 'examples', value: v, checked: v === state.examples, onclick: () => pick(v) }), h('span', null, label)))), status,
-      h('p', { class: 'soft small' }, 'Los dibujos funcionan sin conexión. Las animaciones son del dataset, © Gym visual: necesitan internet (unos 0.1 MB cada una) y la app no las guarda. Sin conexión verás el dibujo.'));
+      h('p', { class: 'soft small' }, 'Los dibujos funcionan sin conexión. Las animaciones son del dataset, © Gym visual: necesitan internet (unos 0.1 MB cada una) y la app no las guarda. En las listas verás su imagen fija. Sin conexión, o si pausas el movimiento, verás los dibujos.'));
   }
   const showCredit = () => { $('media-credit').hidden = state.examples === 'own'; };
   // The drawings are static markup made by figures.js from its own constants.
@@ -97,40 +114,26 @@
     const [, , w, tall] = pics[0].match(/viewBox="([^"]+)"/)[1].split(' ').map(Number);
     const list = (muscles.length ? muscles : [stretch]).map((m, i) => m.toLowerCase() + (!i && marked ? (clipUrl(ex.id) ? ' (en amarillo en el dibujo)' : ' (en amarillo)') : '')).join(', ');
     const box = h('div', { class: w / tall > 1.1 ? 'example wide' : 'example' });
-    const moves = () => state.motion == null ? !matchMedia('(prefers-reduced-motion: reduce)').matches : state.motion;
     const paint = () => {
       const on = moves(), title = i => h('strong', null, i ? '2. Después' : '1. Empieza así');
       const steps = on && cues.map((cue, i) => h('li', null, title(i), h('span', null, cue)));
-      const film = on && h('div', { class: 'pic film' }), clip = on && clipFor(ex);
+      const film = on && h('div', { class: 'pic film' });
       box.replaceChildren(
-        on ? h('div', { class: 'motion' }, clip ? h('div', { class: 'stage' }, film, clip) : film, h('ol', { class: 'cues' }, steps))
+        on ? h('div', { class: 'motion' }, stage(film, ex), h('ol', { class: 'cues' }, steps))
           : h('div', { class: 'positions' }, cues.map((cue, i) => h('figure', null, pic(i), h('figcaption', null, title(i), h('span', null, cue))))),
-        h('button', { type: 'button', class: 'link small', onclick: () => { state.motion = !on; save(); paint(); box.querySelector('button').focus(); } }, on ? 'Pausar y ver los 2 pasos' : 'Ver en movimiento'),
+        h('button', { type: 'button', class: 'link small', onclick: () => { state.motion = !on; save(); syncTurn(); paint(); box.querySelector('button').focus(); } }, on ? 'Pausar y ver los 2 pasos' : 'Ver en movimiento'),
         h('p', { class: 'soft small' }, `${main ? `${muscles.length ? 'Trabaja' : 'Estira'}: ${list}. ` : ''}Visto ${Figures.view(ex.id)}.`));
-      if (on) play(film, steps, Figures.frames(ex, main, 24), clip);
+      if (on) play(film, steps, Figures.frames(ex, main, 24));
     };
     paint();
     return box;
   }
-  // The animation stays hidden until it has loaded; without a connection the drawing simply goes on.
-  function clipFor(ex) {
-    const src = clipUrl(ex.id);
-    if (!src) return null;
-    const box = h('div', { class: 'clip' }, h('img', { src, width: 180, height: 180, alt: 'Animación: ' + ex.name, onload: () => { box.ready = true; }, onerror: () => box.remove() }),
-      h('span', { class: 'credit' }, '© Gym visual — https://gymvisual.com/'));
-    return box;
-  }
   // There and back, with a stop at each end. Stops by itself when the drawing leaves the page.
-  // With an animation, two rounds of the drawing take turns with the same time of animation.
-  const HOLD = 700, MOVE = 1100, TURN = 4 * (HOLD + MOVE);
-  function play(film, steps, pics, clip) {
+  function play(film, steps, pics) {
     let from = null, shown = -1;
     const tick = now => {
       if (from == null) from = now; else if (!film.isConnected) return;
-      const other = clip && clip.ready && clip.isConnected && (state.examples === 'set' || Math.floor((now - from) / TURN) % 2 === 1);
-      film.classList.toggle('away', !!other);
-      if (clip) clip.classList.toggle('on', !!other);
-      if (other) { if (shown !== -1) { shown = -1; steps.forEach(s => s.classList.remove('now')); } requestAnimationFrame(tick); return; }
+      if (document.body.classList.contains('clips') && film.parentElement.classList.contains('ready')) { from = now; if (shown !== -1) { shown = -1; steps.forEach(s => s.classList.remove('now')); } requestAnimationFrame(tick); return; }
       const t = (now - from) % (2 * (HOLD + MOVE)), back = t >= HOLD + MOVE, u = Math.max(0, (back ? t - HOLD - MOVE : t) - HOLD) / MOVE;
       const ease = (1 - Math.cos(Math.PI * u)) / 2, k = back ? 1 - ease : ease, i = Math.round(k * (pics.length - 1));
       if (i !== shown) { shown = i; film.innerHTML = pics[i]; steps.forEach((s, n) => s.classList.toggle('now', n === (k < 0.5 ? 0 : 1))); }
@@ -141,7 +144,7 @@
   // Example shown in lists. Own exercises have none; the empty cell keeps the columns aligned.
   // The name next to it opens the same dialog, so the picture stays out of the tab order.
   const thumb = (ex, open) => {
-    const fig = drawing(ex, true);
+    const own = drawing(ex, true), fig = own && stage(own, ex, true);
     return fig && open ? h('button', { type: 'button', class: 'fig-open', tabindex: -1, 'aria-hidden': 'true', onclick: open }, fig) : fig || h('span');
   };
   const kit = () => state.kit && state.kit.unit === state.profile.unit ? state.kit : Engine.defaultKit(state.profile.unit);
@@ -405,7 +408,7 @@
           h('button', { type: 'button', onclick: () => { state.backup.snooze = new Date(Date.now() + 7 * 86400000).toISOString(); save(); render(); } }, 'Recordar en una semana'))),
       p.level === 1 && p.days >= 5 && h('p', { class: 'small', style: 'color:var(--warn)' }, 'Para empezar, 3 días suelen bastar y dejan más tiempo de recuperación.'),
       plan.days.some(d => Engine.isSparse(d, p, INDEX)) && h('p', { class: 'small', style: 'color:var(--warn)' }, 'Con tu equipo, nivel y zonas a cuidar hay pocos ejercicios disponibles. Unas bandas o mancuernas ampliarían mucho las opciones.'),
-      ...days,
+      listCredit(), ...days,
       h('div', { class: 'actions' },
         h('button', { type: 'button', onclick: () => {
           const pending = planLogs().length || state.session;
@@ -566,7 +569,7 @@
     };
     draw('');
     openDialog(h('h2', null, 'Agregar ejercicio'), h('label', { class: 'field' }, 'Buscar por nombre o tipo', h('input', { type: 'search', oninput: e => draw(e.target.value) })),
-      h('button', { type: 'button', onclick: () => customForm(null, add) }, 'Crear uno propio'), list);
+      h('button', { type: 'button', onclick: () => customForm(null, add) }, 'Crear uno propio'), listCredit(), list);
   }
 
   function printPlan() {
@@ -594,7 +597,7 @@
     // The current one may no longer be offered (doubtful steps), but it still has to be replaceable.
     const alts = Engine.alternatives([...DB.filter(e => e.id !== curId), INDEX.get(curId)], curId, state.profile, takenIds);
     openDialog(h('h2', null, 'Cambiar ' + INDEX.get(curId).name), alts.length > 0 && extra,
-      h('p', { class: 'soft small' }, alts.length ? 'Opciones para un trabajo parecido, con tu equipo y nivel.' : 'No hay otra opción con tu equipo, nivel y zonas a cuidar. Puedes ampliarlos en Perfil.'),
+      h('p', { class: 'soft small' }, alts.length ? 'Opciones para un trabajo parecido, con tu equipo y nivel.' : 'No hay otra opción con tu equipo, nivel y zonas a cuidar. Puedes ampliarlos en Perfil.'), alts.length > 0 && listCredit(),
       ...alts.map(ex => h('div', { class: 'ex' }, thumb(ex), h('div', { class: 'name' }, ex.name),
         h('button', { type: 'button', 'aria-label': 'Elegir ' + ex.name, onclick: () => { onPick(ex); $('dialog').close(); render(); toast('Ejercicio cambiado'); } }, 'Elegir'))));
   }

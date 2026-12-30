@@ -199,9 +199,10 @@ main:focus-visible, dialog h2:focus-visible { outline: none; }
 /* Drawing and animation share one cell, so nothing moves when they take turns. */
 .stage { display: grid; align-items: center; min-width: 0; }
 .stage > * { grid-area: 1 / 1; min-width: 0; }
-.stage .away, .clip { visibility: hidden; }
+.clip, body.clips .stage.ready > :not(.clip) { visibility: hidden; }
 .clip { display: grid; justify-items: center; gap: 4px; }
-.clip.on { visibility: visible; }
+body.clips .stage.ready > .clip { visibility: visible; }
+.ex .clip img { width: 76px; }
 .clip img { width: 100%; max-width: 180px; height: auto; background: #fff; border-radius: 8px; }
 .credit { text-align: center; font-size: .75rem; color: var(--soft); overflow-wrap: anywhere; }
 .goal { padding: 10px 0; border-top: 1px solid var(--line); }
