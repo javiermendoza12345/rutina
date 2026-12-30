@@ -163,7 +163,7 @@
     wristCircles: [P(stand, { w: [73, 22], x: [[[72, 22], [77, 16]]] }), P(stand, { w: [73, 22], x: [[[72, 22], [77, 28]]] }), { ring: [77, 22, 14], crop: [28, -6, 100, 56] }],
     scapPushup: [{ head: [82, 61], lie: 75, ln: [L([42, 73], [22, 82], [1, 90]), T([42, 73], [58, 61], [70, 62]), A([71, 63], [71, 78], [72, 92])] }, { head: [82, 67], lie: 80, ln: [L([42, 73], [22, 82], [1, 90]), T([42, 73], [58, 74], [70, 70]), A([71, 69], [72, 80], [72, 92])] }, { arrows: [[[60, 42], [60, 60]]] }],
     hamstring: [stand, { hip: [40, 54], t: 118, f: [58, 92], f2: [28, 92], w: [63, 90] }, { arrows: [[[58, 14], [82, 48]]] }],
-    gluteSeated: [{ hip: [36, 87], t: 352, f: [77, 89], w: [20, 84] }, { hip: [36, 87], t: 352, f2: [77, 89], k: [55, 70], f: [62, 88], w: [54, 68], w2: [20, 84] }, { arrows: [[[70, 48], [62, 64]]] }],
+    gluteSeated: [{ hip: [36, 87], t: 352, f: [77, 89], w: [20, 84] }, { hip: [36, 87], t: 352, f2: [77, 89], k: [51, 72], f: [62, 89], w: [50, 70], w2: [20, 84] }, { arrows: [[[70, 48], [62, 64]]] }],
     quadSide: [{ head: [9, 42], lie: 270, ln: [L([50, 47], [71, 47], [92, 47]), T([20, 46], [35, 46], [50, 46]), A([22, 47], [35, 53], [48, 55])] }, { head: [9, 42], lie: 270, ln: [L([50, 47], [71, 50], [54, 62]), T([20, 46], [35, 46], [50, 46]), A([22, 47], [36, 57], [51, 62])], far: [L([50, 46], [71, 44], [92, 43])] }, { noFloor: 1, arrows: [[[92, 56], [68, 72], [70, 40]]] }],
     calfWall: [P(stand, { hip: [56, 50], f: [56, 92], w: [77, 28] }), { hip: [48, 57], t: 22, f: [24, 91], f2: [64, 92], w: [77, 32] }, { wall: 79, arrows: [[[36, 34], [50, 22]]] }],
     armsForward: [stand, P(stand, { w: [73, 24] })],
@@ -285,7 +285,7 @@
 
   // Lines of a free pose: marked by hand (r), or told apart by shape.
   function freePose(p, props, kind, muscle) {
-    const role = l => l.r || (l.length === 2 && gap(l[0], p.head) <= 10 ? 'torso' : l.length >= 4 ? 'arm' : 'leg');
+    const role = l => l.q || l.r || (l.length === 2 && gap(l[0], p.head) <= 10 ? 'torso' : l.length >= 4 ? 'arm' : 'leg');
     const all = p.ln.concat(p.far || []), of = r => all.filter(l => role(l) === r);
     const draw = l => role(l) === 'torso' ? l.length > 2 ? line('shirt', ...l) : torsoFront(l[0], l[1]) : role(l) === 'arm' ? armLine(...l) : legLine(...l) + (l[l.length - 1][1] > 88 && !l.r ? line('shoe', l[l.length - 1], [l[l.length - 1][0] + 1, l[l.length - 1][1]]) : '');
     const layer = (list, r) => list.filter(l => role(l) === r).map(draw).join('');
@@ -312,14 +312,20 @@
       hands, feet: [], head: p.head, hip: tor[tor.length - 1], sh: tor[0], t: 0 };
   }
 
-  function sidePose(p, props, kind, band, muscle) {
-    const sh = at(p.hip, p.t, TORSO), eb = p.eb || -1, kb = p.kb || 1, hdeg = p.hd || p.t;
-    const hd = p.headIn ? at(p.hip, p.t, TORSO + 10) : at(sh, hdeg, 10.5); // hd: head stays on the floor
+  // Limbs of a side pose as [root, middle joint, end]; leg2 and arm2 only when they are apart.
+  function solve(p) {
+    const sh = at(p.hip, p.t, TORSO), eb = p.eb || -1, kb = p.kb || 1;
     const limb = (from, to, len, side, mid) => { const [m, end] = bend(from, to, len, side); return [from, mid || m, mid ? to : end]; };
+    return { sh, leg: limb(p.hip, p.f, LEG, kb, p.k), arm: p.e ? [sh, p.e, p.w] : limb(sh, p.w, ARM, eb), leg2: p.f2 && limb(p.hip, p.f2, LEG, kb, p.k2), arm2: p.w2 && limb(sh, p.w2, ARM, eb) };
+  }
+
+  function sidePose(p, props, kind, band, muscle) {
+    const { sh, leg, arm, leg2, arm2 } = p.j || solve(p), hdeg = p.hd == null ? p.t : p.hd;
+    const hd = p.headIn ? at(p.hip, p.t, TORSO + 10) : at(sh, hdeg, 10.5); // hd: head stays on the floor
     let far = '';
-    if (p.f2) { const l = limb(p.hip, p.f2, LEG, kb, p.k2); far += legLine(...l) + (l[2][1] > 78 && !p.air ? line('shoe', l[2], [l[2][0] + 6, l[2][1]]) : ''); }
-    const leg = limb(p.hip, p.f, LEG, kb, p.k), arm = p.e ? [sh, p.e, p.w] : limb(sh, p.w, ARM, eb), foot = leg[2], hand = arm[2], hands = [hand], feet = [foot];
-    if (p.w2) { const l = limb(sh, p.w2, ARM, eb); far += armLine(...l); hands.push(l[2]); } else hands.push(hand);
+    if (leg2) { const l = leg2; far += legLine(...l) + (l[2][1] > 78 && !p.air ? line('shoe', l[2], [l[2][0] + 6, l[2][1]]) : ''); }
+    const foot = leg[2], hand = arm[2], hands = [hand], feet = [foot];
+    if (arm2) { far += armLine(...arm2); hands.push(arm2[2]); } else hands.push(hand);
     feet.push(p.f2 || foot);
     let back = '';
     if (p.pad) back += line('pad', at(p.hip, p.t - 90, 9), at(at(p.hip, p.t - 90, 9), p.t, 36));
@@ -336,6 +342,76 @@
     return { svg: back + (far && `<g class="far">${far}</g>`) + legLine(...leg) + shoe + torso(sh, p.hip) + (mark && !over ? mark() : '') + head(hd, hdeg, 1, p.prone) + armLine(...arm) + (mark && over ? mark() : '') + (p.x || []).map(l => line('skin', ...l)).join('')
       + (props.atFoot ? dot(mix(foot, leg[1], 0.12), 4.2, 'iron-fill') : load(kind, hand)), hands, feet, head: hd, hip: p.hip, sh, t: p.t };
   }
+
+  // ---------- positions in between ----------
+  const mixN = (a, b, k) => a + (b - a) * k;
+  const wrap = d => ((d % 360) + 540) % 360 - 180;
+  const turn = (a, b, k) => a + wrap(b - a) * k;
+  // Turns each segment instead of sliding the joints, so that limbs keep their length.
+  function swing(a, b, k, root) {
+    const a1 = degOf(a[0], a[1]), b1 = degOf(b[0], b[1]), up = turn(a1, b1, k);
+    const low = up + mixN(wrap(degOf(a[1], a[2]) - a1), wrap(degOf(b[1], b[2]) - b1), k);
+    const mid = at(root, up, mixN(gap(a[0], a[1]), gap(b[0], b[1]), k));
+    return [root, mid, at(mid, low, mixN(gap(a[1], a[2]), gap(b[1], b[2]), k))];
+  }
+  function sideBetween(a, b, k) {
+    const A = solve(a), B = solve(b), hip = mix(a.hip, b.hip, k), t = turn(a.t, b.t, k), sh = at(hip, t, TORSO);
+    // Hands and feet that rest on something stay there; the rest swing from the body.
+    const limb = (p, q, root, len, side, fixed) => {
+      const d = gap(p[2], q[2]);
+      if (d >= 10 && !(d < 40 && p[2][1] >= 84 && q[2][1] >= 84)) {
+        const l = swing(p, q, k, root);
+        if (l[2][1] <= FLOOR) return l;
+        const [m, e] = bend(root, [l[2][0], FLOOR], len, side); return [root, m, e]; // never through the floor
+      }
+      const end = mix(p[2], q[2], k);
+      if (fixed) return [root, mix(p[1], q[1], k), end];
+      const [m, e] = bend(root, end, len, side); return [root, m, e];
+    };
+    const kb = b.kb || 1, eb = b.eb || -1;
+    const j = { sh, leg: limb(A.leg, B.leg, hip, LEG, kb, a.k || b.k), arm: limb(A.arm, B.arm, sh, ARM, eb, a.e || b.e),
+      leg2: (A.leg2 || B.leg2) && limb(A.leg2 || A.leg, B.leg2 || B.leg, hip, LEG, kb, a.k2 || b.k2), arm2: (A.arm2 || B.arm2) && limb(A.arm2 || A.arm, B.arm2 || B.arm, sh, ARM, eb) };
+    const sole = (p, l) => { const f = l[2], e = p.toe || (!p.air && f[1] > 78 ? [f[0] + 7, f[1]] : mix(f, l[1], -0.12)); return [e[0] - f[0], e[1] - f[1]]; };
+    const s = mix(sole(a, A.leg), sole(b, B.leg), k), foot = j.leg[2];
+    return { ...(k < 0.5 ? a : b), hip, t, hd: turn(a.hd == null ? a.t : a.hd, b.hd == null ? b.t : b.hd, k), j,
+      toe: a.foot ? null : [foot[0] + s[0], foot[1] + s[1]], x: a.x && a.x.map((l, i) => l.map((p, h) => mix(p, b.x[i][h], k))) };
+  }
+  function freeBetween(a, b, k) {
+    const role = (l, p) => l.r || (l.length === 2 && gap(l[0], p.head) <= 10 ? 'torso' : l.length >= 4 ? 'arm' : 'leg');
+    const lines = (p, r) => [...p.ln.map(l => [l, 0]), ...(p.far || []).map(l => [l, 1])].filter(([l]) => role(l, p) === r)
+      .map(([l, far]) => ({ far, r: l.r, pts: r === 'arm' ? l.slice(-3) : r === 'leg' && l.length === 2 ? [l[0], mix(l[0], l[1], 0.5), l[1]] : l }));
+    const ln = [], far = [], ends = [];
+    for (const r of ['torso', 'arm', 'leg']) {
+      let p = lines(a, r), q = lines(b, r);
+      const last = x => x.pts[x.pts.length - 1], near = (x, list) => list.reduce((m, y) => gap(last(x), last(y)) < gap(last(x), last(m)) ? y : m);
+      let pairs = [];
+      if (r === 'arm') { const byX = (x, y) => x.pts[0][0] - y.pts[0][0]; p.sort(byX); q.sort(byX); pairs = p.map((x, i) => [x, q[i]]); }
+      else {
+        // Closest feet first; a leg hidden behind the other one starts from it.
+        const all = p.flatMap(x => q.map(y => [x, y])).sort((x, y) => gap(last(x[0]), last(x[1])) - gap(last(y[0]), last(y[1])));
+        const used = new Set();
+        for (const [x, y] of all) if (!used.has(x) && !used.has(y)) { pairs.push([x, y]); used.add(x).add(y); }
+        q.filter(y => !used.has(y)).forEach(y => pairs.push([near(y, p), y]));
+        p.filter(x => !used.has(x)).forEach(x => pairs.push([x, near(x, q)]));
+      }
+      for (const [x, y] of pairs) {
+        const pts = a.lie != null && r === 'leg' ? swing(x.pts, y.pts, k, mix(x.pts[0], y.pts[0], k)) : x.pts.map((pt, i) => mix(pt, y.pts[i], k));
+        pts.q = r; pts.r = x.r;
+        ((k < 0.5 ? x : y).far ? far : ln).push(pts);
+        if (r === 'arm') ends.push([last(x), last(y), pts[pts.length - 1]]);
+      }
+    }
+    // Whatever the hands hold follows them.
+    const hold = (a.hold || []).map((p, i) => {
+      const q = (b.hold || [])[i] || p, e = ends.length && ends.reduce((m, x) => gap(x[0], p) + gap(x[1], q) < gap(m[0], p) + gap(m[1], q) ? x : m);
+      if (!e) return mix(p, q, k);
+      const o = mix([p[0] - e[0][0], p[1] - e[0][1]], [q[0] - e[1][0], q[1] - e[1][1]], k);
+      return [e[2][0] + o[0], e[2][1] + o[1]];
+    });
+    return { ...(k < 0.5 ? a : b), head: mix(a.head, b.head, k), chest: a.chest && mix(a.chest, b.chest, k), tilt: mixN(a.tilt || 0, b.tilt || 0, k), ln, far, hold,
+      cable: (a.cable || []).map((l, i) => [mix(l[0], b.cable[i][0], k), hold[i]]) };
+  }
+  const between = (a, b, k) => a.front ? { ...a, arm: mixN(a.arm, b.arm, k), legs: mixN(a.legs || 9, b.legs || 9, k) } : a.ln ? freeBetween(a, b, k) : sideBetween(a, b, k);
 
   // Curved arrow beside the path from a to b, on the side away from c.
   function arrow(a, b, c, off = 10) {
@@ -395,12 +471,22 @@
   // Start and end position as two SVG strings with the same frame, built only from the
   // constants above, never from user data.
   function panels(ex, muscle) {
+    return render(ex, muscle, (fig, pose, front, ring) => {
+      const a = pose(fig[0]), b = pose(fig[1]);
+      return [a.svg + front, b.svg + front + arrows(a, b, fig[2] || {}) + ring];
+    });
+  }
+  // The whole movement in count drawings, from the start to the end position.
+  function frames(ex, muscle, count) {
+    return render(ex, muscle, (fig, pose, front, ring) => Array.from({ length: count }, (_, i) => pose(between(fig[0], fig[1], i / (count - 1))).svg + front + ring));
+  }
+  function render(ex, muscle, draw) {
     const name = BY_ID[ex.id], fig = FIG[name];
     if (!fig) return null;
     box = [999, 999, -999, -999];
     const props = fig[2] || {}, kind = loadOf(ex), band = ex.equipment === 'band' && STEP_ON.includes(name);
     const pose = p => p.front ? frontPose(p, kind, muscle) : p.ln ? freePose(p, props, kind, muscle) : sidePose(p, props, kind, band, muscle);
-    const back = scenery(props), a = pose(fig[0]), b = pose(fig[1]);
+    const back = scenery(props);
     const front = (props.rail ? dot(props.rail, 3.8, 'iron-fill') : '');
     let ring = '';
     if (props.ring) { // almost a full turn around the joint
@@ -408,14 +494,14 @@
       see([x - r, y - r]); see([x + r, y + r]);
       ring = `<path class="arrow" d="M${q(60)}A${r} ${r} 0 1 1 ${q(20)}M${at([x, y], 6, r + 6).map(n).join(' ')}L${q(20)}L${at([x, y], -4, r - 5).map(n).join(' ')}"/>`;
     }
-    const move = arrows(a, b, props) + ring;
+    const pics = draw(fig, pose, front, ring);
     let [x1, y1, x2, y2] = [box[0] - 9, box[1] - 9, box[2] + 9, props.top || props.noFloor ? box[3] + 9 : FLOOR + 6];
     if (props.crop) [x1, y1, x2, y2] = props.crop;
     // Never narrower than a standing body needs, never flatter than 2:1.
     const w = Math.max(x2 - x1, (y2 - y1) * 0.72), h = Math.max(y2 - y1, w * 0.44);
     x1 -= (w - (x2 - x1)) / 2; y1 = y2 - h;
     const svg = inner => `<svg class="fig" viewBox="${[x1, y1, w, h].map(n).join(' ')}" aria-hidden="true">${inner}</svg>`;
-    return [svg(back + a.svg + front), svg(back + b.svg + front + move)];
+    return pics.map(p => svg(back + p));
   }
   // Bands held under the feet.
   const STEP_ON = ['rdl', 'calf', 'press', 'curl', 'frontRaise'];
@@ -426,5 +512,5 @@
   }
   // Muscle of the warm-ups and stretches, which the plan does not count as work.
   const STRETCHED = { chestSwing: 'Pecho', hamstring: 'Isquiotibiales', gluteSeated: 'Glúteos', quadSide: 'Cuádriceps', calfWall: 'Pantorrillas', tricepsStretch: 'Tríceps', latKneel: 'Espalda', armsUp: 'Espalda', armsForward: 'Hombros' };
-  return { panels, nameOf: id => BY_ID[id], view, stretched: id => STRETCHED[BY_ID[id]] || '', has: id => id in BY_ID, FIG, BY_ID };
+  return { panels, frames, nameOf: id => BY_ID[id], view, stretched: id => STRETCHED[BY_ID[id]] || '', has: id => id in BY_ID, FIG, BY_ID };
 });

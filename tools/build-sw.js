@@ -19,6 +19,9 @@ self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))));
 });
 
+// A new version waits until the user accepts it, so it never changes in the middle of a workout.
+self.addEventListener('message', e => { if (e.data === 'update') self.skipWaiting(); });
+
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith(PREFIX) && k !== CACHE).map(k => caches.delete(k)))));
 });

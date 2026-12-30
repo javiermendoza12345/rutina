@@ -69,13 +69,44 @@ details.day { background: var(--panel); border: 1px solid var(--line); border-ra
 .small-fig { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
 .small-fig .fig { height: 76px; }
 .fig-open { padding: 0; border: 0; background: none; min-height: 0 !important; width: 100%; }
-.set-ex /* Example of an exercise: start and end position, each with its instruction. */
+/* Example of an exercise: moving, or start and end position, with an instruction for each. */
 .example { margin: 10px 0 14px; }
 .positions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; max-width: 520px; }
 .positions figure { margin: 0; border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
 .positions .fig { height: 170px; }
 figcaption { display: grid; gap: 2px; margin-top: 6px; font-size: .9rem; line-height: 1.4; }
-.example > p { margin: 8px 0 0; }
+.example > p { margin: 4px 0 0; }
+.example > button { padding-left: 0; }
+.motion { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; align-items: center; max-width: 520px; border: 1px solid var(--line); border-radius: 8px; padding: 10px; }
+.motion .fig { height: 230px; }
+.wide .motion { grid-template-columns: 1fr; }
+.wide .motion .fig { height: auto; max-height: 260px; }
+.cues { list-style: none; display: grid; gap: 8px; margin: 0 !important; padding: 0 !important; font-size: .9rem; line-height: 1.4; }
+.cues li { display: grid; gap: 2px; margin: 0; padding: 6px 10px; border-radius: 8px; color: var(--soft); }
+.cues li.now { background: var(--tint); color: var(--ink); }
+/* Guided workout: one step at a time, main buttons always within reach. */
+.steps { display: flex; gap: 3px; margin: 10px 0 14px; }
+.steps i { flex: 1; height: 5px; border-radius: 3px; background: var(--line); }
+.steps i.done { background: var(--accent); }
+.steps i.here { background: var(--fig-move); }
+.step-head { display: flex; gap: 12px; align-items: baseline; justify-content: space-between; }
+.bar { position: sticky; z-index: 1; bottom: 0; display: flex; gap: 8px; padding: 10px 0; background: var(--bg); }
+.bar button { min-height: 52px; }
+.bar .primary { flex: 1; font-size: 1.05rem; }
+body.resting .bar { bottom: 66px; }
+.ramp { background: var(--tint); border-radius: 8px; padding: 10px 14px; margin: 10px 0; }
+.ramp ul { margin: 4px 0; padding-left: 20px; font-variant-numeric: tabular-nums; }
+.jump { display: grid; gap: 4px; margin: 12px 0; }
+.jump button { display: flex; justify-content: space-between; gap: 12px; text-align: left; font-weight: 500; }
+.jump button[aria-current] { border-color: var(--accent); background: var(--tint); }
+.update { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: center; padding: 10px 16px; background: var(--tint); }
+.cal { max-width: 380px; table-layout: fixed; text-align: center; }
+.cal th, .cal td { text-align: center; padding: 4px 2px; border: 0; }
+.cal span { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; border: 2px solid transparent; }
+.cal .plan span { border: 2px dashed var(--soft); }
+.cal .today span { font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.cal .did span { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 700; }
+.cal-nav { display: flex; align-items: center; justify-content: space-between; max-width: 380px; }
 .ex .dose { font-variant-numeric: tabular-nums; }
 .ex .name, .edit .name { font-weight: 600; }
 .mob { padding: 10px 0; border-top: 1px solid var(--line); }
@@ -175,7 +206,9 @@ main:focus-visible, dialog h2:focus-visible { outline: none; }
 dialog ol { margin-top: 14px;  padding-left: 22px; }
 dialog li { margin-bottom: 6px; }
 .toast { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 8px; max-width: calc(100vw - 32px); }
+.toast { z-index: 3; }
 .toast:empty { display: none; }
+body.resting .toast { bottom: 150px; }
 footer { max-width: 860px; margin: 0 auto; padding: 16px 20px 32px; border-top: 1px solid var(--line); color: var(--soft); font-size: .8rem; }
 a { color: var(--accent); }
 @media (max-width: 520px) {
@@ -187,6 +220,11 @@ a { color: var(--accent); }
   /* Lying exercises are wide: one position under the other doubles their size. */
   .wide .positions { grid-template-columns: 1fr; }
   .wide .positions .fig { height: auto; }
+  .motion { gap: 6px 10px; padding: 8px; }
+  .motion .fig { height: 210px; }
+  .wide .motion .fig { height: auto; }
+  .cues li { padding: 6px 8px; }
+  .bar button { padding: 8px 12px; }
   .no-media .ex { grid-template-columns: 124px 1fr; }
   .no-media .ex > button:not(.fig-open) { grid-column: 2; justify-self: start; }
   .no-media .ex > .fig-open { grid-column: 1; }
@@ -213,11 +251,19 @@ a { color: var(--accent); }
   main { padding: 20px 16px 32px; }
   footer { padding: 16px 16px calc(84px + env(safe-area-inset-bottom)); }
   .timer { bottom: calc(57px + env(safe-area-inset-bottom)); padding: 8px 12px; }
+  .bar { bottom: calc(57px + env(safe-area-inset-bottom)); }
+  body.resting .bar { bottom: calc(118px + env(safe-area-inset-bottom)); }
+  body.resting .toast { bottom: calc(196px + env(safe-area-inset-bottom)); }
   .toast { bottom: calc(136px + env(safe-area-inset-bottom)); width: max-content; }
+}
+@media (max-width: 350px) {
+  .timer { gap: 8px; padding: 8px; }
+  .timer button { padding: 8px; }
+  .timer strong { font-size: 1.3rem; }
 }
 @media print {
   :root { color-scheme: light; }
-  .top, .actions, .timer, .toast, .no-print, .ex > button:not(.fig-open) { display: none !important; }
+  .top, .actions, .timer, .update, .toast, .no-print, .ex > button:not(.fig-open) { display: none !important; }
   body { background: #fff; font-size: 12px; }
   main { padding: 0; }
   .ex { break-inside: avoid; }

@@ -59,3 +59,14 @@ test('drawings exist only for catalog exercises and keep their proportions', () 
   for (const ex of db) { const pics = F.panels(ex); if (pics) assert.ok(!/NaN|undefined/.test(pics.join('')), ex.id); }
   assert.equal(F.panels({ id: 'cabc', equipment: 'barbell' }), null);
 });
+
+test('measurements, training days and the guided workout survive a backup; bad values do not', () => {
+  const plan = { id: '1', ...E.generate(db, profile, 1) }, d = plan.days[0];
+  const s = S.sanitize({ logs: [], profile, plan, weekdays: [1, 3, 3, 9, 'x'], motion: 'si', sizes: [{ at: '2026-12-29', unit: 'cm', waist: 80 }, { at: '2026-12-29', waist: -1 }],
+    session: { day: 0, week: 1, rir: 2, name: 'A', items: [], warm: d.warmup, cool: d.cooldown, at: 2 } });
+  assert.deepEqual([s.weekdays, s.motion, s.sizes.length, s.sizes[0].arm, s.session.at, s.session.warm], [[1, 3], null, 1, 0, 2, d.warmup]);
+  assert.deepEqual(S.sanitize(JSON.parse(JSON.stringify(s))), s);
+  const old = S.sanitize({ logs: [], profile, plan, session: { day: 0, week: 1, rir: 2, name: 'A', items: [] } });
+  assert.deepEqual([old.session.warm, old.session.at], [[], 0]);
+  assert.throws(() => S.sanitize({ logs: [], profile, plan, session: { day: 0, name: 'A', items: [], warm: ['<img>'] } }));
+});

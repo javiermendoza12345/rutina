@@ -21,12 +21,13 @@
     },
     kind: { none: 'Peso corporal', db: 'Mancuernas', bb: 'Barra y discos', kb: 'Kettlebell', cable: 'Polea', mach: 'Máquina', band: 'Banda', bar: 'Barra de dominadas' }
   };
+  const SIZES = { waist: 'Cintura', arm: 'Brazo', thigh: 'Pierna' };
   const EQUIPMENT = { none: 'body weight', db: 'dumbbell', bb: 'barbell', kb: 'kettlebell', cable: 'cable', mach: 'leverage machine', band: 'band', bar: 'body weight' };
 
   const num = (v, max) => { const n = Number(v); return Number.isFinite(n) && n >= 0 ? Math.min(n, max) : 0; };
   const text = (v, max) => typeof v === 'string' ? v.slice(0, max) : '';
   const isDate = v => typeof v === 'string' && !Number.isNaN(Date.parse(v));
-  const empty = () => ({ profile: null, plan: null, logs: [], session: null, custom: [], notes: {}, kit: null, body: [], backup: { at: null, snooze: null } });
+  const empty = () => ({ profile: null, plan: null, logs: [], session: null, custom: [], notes: {}, kit: null, body: [], sizes: [], weekdays: [], motion: null, backup: { at: null, snooze: null } });
 
   // Own exercise in the same shape as a catalog entry.
   const toExercise = c => ({
@@ -78,11 +79,16 @@
     });
     if (raw.session && s.plan && s.plan.days[raw.session.day]) {
       const x = raw.session;
-      s.session = { day: num(x.day, 6), week: Math.max(1, num(x.week, 4)), rir: num(x.rir, 5), name: String(x.name), note: text(x.note, 500), items: x.items.map(i => ({ ...item(i), log: sets(i.log) })) };
+      s.session = { day: num(x.day, 6), week: Math.max(1, num(x.week, 4)), rir: num(x.rir, 5), name: String(x.name), note: text(x.note, 500), items: x.items.map(i => ({ ...item(i), log: sets(i.log) })),
+        warm: (x.warm || []).map(known), cool: (x.cool || []).map(known), at: Math.round(num(x.at, 99)) };
     }
     for (const [id, note] of Object.entries(raw.notes || {})) if (index.has(id) && text(note, 300)) s.notes[id] = text(note, 300);
     if (raw.kit) s.kit = cleanKit(raw.kit);
     s.body = (raw.body || []).filter(b => isDate(b.at) && num(b.w, 1000) > 0).map(b => ({ at: b.at, w: num(b.w, 1000), unit: b.unit === 'lb' ? 'lb' : 'kg' }));
+    s.sizes = (raw.sizes || []).filter(b => isDate(b.at) && Object.keys(SIZES).some(k => num(b[k], 500) > 0))
+      .map(b => ({ at: b.at, unit: b.unit === 'in' ? 'in' : 'cm', ...Object.fromEntries(Object.keys(SIZES).map(k => [k, num(b[k], 500)])) }));
+    s.weekdays = [...new Set((raw.weekdays || []).filter(d => Number.isInteger(d) && d >= 0 && d <= 6))]; // 0 = Sunday, as in Date
+    s.motion = typeof raw.motion === 'boolean' ? raw.motion : null; // null: follow the system setting
     const b = raw.backup || {};
     s.backup = { at: isDate(b.at) ? b.at : null, snooze: isDate(b.snooze) ? b.snooze : null };
     return s;
@@ -124,5 +130,5 @@
     }
     return r;
   }
-  return { OPTIONS, empty, sanitize, cleanCustom, cleanKit, indexOf, toExercise, parsePlates, parseWeights, backupDue, records, num };
+  return { OPTIONS, SIZES, empty, sanitize, cleanCustom, cleanKit, indexOf, toExercise, parsePlates, parseWeights, backupDue, records, num };
 });

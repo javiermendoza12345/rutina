@@ -73,9 +73,34 @@
     const cues = Cues[Figures.nameOf(ex.id)].split('|'), marked = pics.join('').includes('muscle');
     const [, , w, tall] = pics[0].match(/viewBox="([^"]+)"/)[1].split(' ').map(Number);
     const list = (muscles.length ? muscles : [stretch]).map((m, i) => m.toLowerCase() + (!i && marked ? ' (en amarillo)' : '')).join(', ');
-    return h('div', { class: w / tall > 1.1 ? 'example wide' : 'example' },
-      h('div', { class: 'positions' }, cues.map((cue, i) => h('figure', null, pic(i), h('figcaption', null, h('strong', null, i ? '2. Después' : '1. Empieza así'), h('span', null, cue))))),
-      h('p', { class: 'soft small' }, `${main ? `${muscles.length ? 'Trabaja' : 'Estira'}: ${list}. ` : ''}Visto ${Figures.view(ex.id)}.`));
+    const box = h('div', { class: w / tall > 1.1 ? 'example wide' : 'example' });
+    const moves = () => state.motion == null ? !matchMedia('(prefers-reduced-motion: reduce)').matches : state.motion;
+    const paint = () => {
+      const on = moves(), title = i => h('strong', null, i ? '2. Después' : '1. Empieza así');
+      const steps = on && cues.map((cue, i) => h('li', null, title(i), h('span', null, cue)));
+      const film = on && h('div', { class: 'pic film' });
+      box.replaceChildren(
+        on ? h('div', { class: 'motion' }, film, h('ol', { class: 'cues' }, steps))
+          : h('div', { class: 'positions' }, cues.map((cue, i) => h('figure', null, pic(i), h('figcaption', null, title(i), h('span', null, cue))))),
+        h('button', { type: 'button', class: 'link small', onclick: () => { state.motion = !on; save(); paint(); box.querySelector('button').focus(); } }, on ? 'Pausar y ver los 2 pasos' : 'Ver en movimiento'),
+        h('p', { class: 'soft small' }, `${main ? `${muscles.length ? 'Trabaja' : 'Estira'}: ${list}. ` : ''}Visto ${Figures.view(ex.id)}.`));
+      if (on) play(film, steps, Figures.frames(ex, main, 24));
+    };
+    paint();
+    return box;
+  }
+  // There and back, with a stop at each end. Stops by itself when the drawing leaves the page.
+  const HOLD = 700, MOVE = 1100;
+  function play(film, steps, pics) {
+    let from = null, shown = -1;
+    const tick = now => {
+      if (from == null) from = now; else if (!film.isConnected) return;
+      const t = (now - from) % (2 * (HOLD + MOVE)), back = t >= HOLD + MOVE, u = Math.max(0, (back ? t - HOLD - MOVE : t) - HOLD) / MOVE;
+      const ease = (1 - Math.cos(Math.PI * u)) / 2, k = back ? 1 - ease : ease, i = Math.round(k * (pics.length - 1));
+      if (i !== shown) { shown = i; film.innerHTML = pics[i]; steps.forEach((s, n) => s.classList.toggle('now', n === (k < 0.5 ? 0 : 1))); }
+      requestAnimationFrame(tick);
+    };
+    tick(performance.now()); // first drawing at once; the element joins the page before the next frame
   }
   // Example shown in lists. Own exercises have none; the empty cell keeps the columns aligned.
   // The name next to it opens the same dialog, so the picture stays out of the tab order.
@@ -127,7 +152,7 @@
     $('nav').replaceChildren(...Object.entries(VIEWS).filter(([k]) => enabled[k]).map(([k, label]) =>
       h('button', { type: 'button', 'aria-current': k === view ? 'page' : null, onclick: () => go(k) }, label)));
     $('main').replaceChildren(...{ setup: viewSetup, plan: viewPlan, session: viewSession, history: viewHistory }[view]().filter(Boolean));
-    keepAwake();
+    keepAwake(); showUpdate();
   }
 
   function chips(name, multi, selected) {
@@ -311,7 +336,7 @@
             h('button', { type: 'button', 'aria-label': 'Cambiar ' + ex.name, onclick: () => showSwap(n, i) }, 'Cambiar'));
         }),
         mob(`Estiramiento (${Engine.COOLDOWN_MIN} min):`, d.cooldown),
-        h('div', { class: 'actions' }, h('button', { type: 'button', class: n === next ? 'primary' : '', onclick: () => startSession(n) }, 'Entrenar este día'),
+        h('div', { class: 'actions' }, h('button', { type: 'button', class: n === next ? 'primary' : '', onclick: () => startSession(n) }, state.session && state.session.day === n ? 'Continuar entrenamiento' : 'Entrenar este día'),
           editing === n && h('button', { type: 'button', onclick: () => showAdd(d) }, 'Agregar ejercicio'),
           h('button', { type: 'button', onclick: () => { editing = editing === n ? null : n; render(); if (editing == null) openDay(n); } }, editing === n ? 'Terminar edición' : 'Editar día')))));
     const off = daysOff();
@@ -322,9 +347,11 @@
       h('h1', null, `Semana ${week} de ${E_WEEKS}`),
       h('p', { class: 'soft' }, [OPTIONS.goal[p.goal], OPTIONS.level[p.level], `${p.days} días`, `hasta ${p.minutes} min`].join(', ')),
       done
-        ? h('div', { class: 'notice' }, h('p', null, h('strong', null, 'Bloque completado. '), 'Crea el siguiente para variar los ejercicios; tus pesos anteriores se conservan.'))
+        ? h('div', { class: 'notice' }, h('p', null, h('strong', null, 'Bloque completado. '), 'La app puede preparar el siguiente según cómo te fue. Tus pesos anteriores se conservan.'),
+          h('button', { type: 'button', class: 'primary', onclick: showNextBlock }, 'Ver mi siguiente bloque'))
         : h('div', { class: 'notice' }, h('p', null, h('strong', null, info.deload ? 'Semana de descarga. ' : `Esfuerzo: deja ${info.rir} repeticiones en reserva. `),
           info.deload ? 'Una serie menos y cerca de 10 % menos peso para recuperarte.' : `Termina cada serie cuando sientas que podrías hacer solo ${info.rir} más con buena técnica.`)),
+      !done && todayNote(),
       off >= 14 && h('div', { class: 'notice' }, h('p', null, h('strong', null, `Llevas ${off} días sin entrenar. `), 'La app bajará los pesos sugeridos para que retomes poco a poco.'),
         week > 1 && !done && h('button', { type: 'button', onclick: () => {
           if (!confirm('El plan vuelve a la semana 1 con los mismos ejercicios. El historial se conserva. ¿Continuar?')) return;
@@ -341,13 +368,54 @@
         h('button', { type: 'button', onclick: () => {
           const pending = planLogs().length || state.session;
           if (!pending || confirm('Se creará una rutina con otros ejercicios y volverás a la semana 1. El historial se conserva. ¿Continuar?')) createPlan(p);
-        } }, done ? 'Crear siguiente bloque' : 'Generar otra variante'),
+        } }, 'Generar otra variante'),
         h('button', { type: 'button', onclick: printPlan }, 'Imprimir o guardar PDF')),
+      weekdayPicker(),
       h('h2', null, 'Series por músculo a la semana'),
       h('p', { class: 'soft small' }, `Los ejercicios que trabajan el músculo de forma secundaria cuentan media serie. Referencia para tu nivel: unas ${target} o más si quieres desarrollarlo; con menos también se mantiene.`),
       h('div', { class: 'scroll' }, h('table', null, h('thead', null, h('tr', null, h('th', null, 'Músculo'), h('th', { class: 'num' }, 'Series'), h('th', null, ''))),
         h('tbody', null, Engine.MUSCLE_LIST.map(m => h('tr', null, h('td', null, m), h('td', { class: 'num' }, fmt(v[m])), h('td', { class: 'soft small' }, v[m] === 0 ? 'Sin trabajo directo' : v[m] < target ? 'Por debajo de la referencia' : 'En la referencia')))))) 
     ];
+  }
+
+  // ---------- training days ----------
+  function todayNote() {
+    if (!state.weekdays.length || state.session) return null;
+    const now = new Date(), did = trainedOn().has(dayKey(now)), name = state.plan.days[nextDay()].name;
+    let ahead = did ? 1 : 0;
+    while (!state.weekdays.includes((now.getDay() + ahead) % 7)) ahead++;
+    const when = ahead === 0 ? 'Hoy te toca' : `Próximo entrenamiento, ${ahead === 1 ? 'mañana' : ahead === 7 ? 'dentro de una semana' : 'el ' + DAY_NAME[(now.getDay() + ahead) % 7]}`;
+    return h('p', null, h('strong', null, `${when}: `), `${name}.`);
+  }
+  function weekdayPicker() {
+    const want = state.plan.days.length, note = h('p', { class: 'soft small', 'aria-live': 'polite' });
+    const paint = () => { const n = state.weekdays.length; note.textContent = !n ? `Tu rutina tiene ${want} días. Elige cuáles y los verás en el calendario de Progreso.` : n === want ? 'Los verás en el calendario de Progreso.' : `Elegiste ${n} y tu rutina tiene ${want} días.`; };
+    paint();
+    return h('section', null, h('h2', null, 'Tus días de entrenamiento'), h('div', { class: 'chips' }, WEEK.map(d => h('label', { class: 'chip' },
+      h('input', { type: 'checkbox', checked: state.weekdays.includes(d), 'aria-label': DAY_NAME[d], onchange: e => {
+        state.weekdays = e.target.checked ? [...state.weekdays, d] : state.weekdays.filter(x => x !== d); save(); paint();
+      } }), h('span', null, DAY_NAME[d].slice(0, 3))))), note);
+  }
+
+  // ---------- next block ----------
+  function showNextBlock() {
+    const plan = state.plan, b = Engine.nextBlock(plan, state.logs, state.profile, DB, INDEX), own = planLogs();
+    const name = id => INDEX.get(id).name, uniq = kinds => [...new Map(b.changes.filter(c => kinds.includes(c.kind) && !c.to).map(c => [c.id, c])).values()];
+    const swaps = b.changes.filter(c => c.to), up = uniq(['up']), keep = uniq(['keep', 'stuck', 'skipped']);
+    const times = own.map(l => Date.parse(l.at)), weeks = Math.max(1, Math.round((Math.max(...times) - Math.min(...times)) / (7 * 86400000)));
+    const block = (title, list) => list.length > 0 && h('div', null, h('h3', { style: 'margin-top:14px' }, title), h('ul', null, list));
+    openDialog(h('h2', null, 'Tu siguiente bloque'),
+      h('p', { class: 'soft small' }, `Según tus ${own.length} entrenamientos de este bloque.`),
+      block('Cambian', swaps.map(c => h('li', null, `${name(c.id)} pasa a ${name(c.to)}, ${c.kind === 'stuck' ? 'porque dejó de avanzar' : 'porque no lo hiciste'}`))),
+      block('Siguen, porque mejoraste', up.map(c => h('li', null, `${name(c.id)}: ${c.gain >= 1 ? c.gain : 1} % más que al empezar`))),
+      block('Siguen igual', keep.map(c => h('li', null, name(c.id)))),
+      h('p', { style: 'margin-top:14px' }, b.hard ? 'Llegaste al límite en más de la mitad de las series, así que no agrego más.' : b.added ? `Agrego ${b.added === 1 ? '1 serie' : `${b.added} series`} a la semana en los ejercicios principales.` : 'Las series se quedan como están: ya llenan tu tiempo o son suficientes para tu nivel.'),
+      weeks > 6 && h('p', { class: 'soft' }, `Este bloque te tomó ${weeks} semanas. Si te cuesta cumplir los días, puedes elegir menos en Perfil.`),
+      h('button', { type: 'button', class: 'primary', onclick: () => {
+        if (state.session && !confirm('Hay un entrenamiento sin terminar y se descartará. ¿Continuar?')) return;
+        state.plan = { ...plan, id: `${Date.now()}`, days: b.days }; state.session = null; editing = null;
+        stopTimer(); save(); $('dialog').close(); go('plan'); toast('Nuevo bloque listo');
+      } }, 'Empezar este bloque'));
   }
 
   const openDay = n => { const d = document.querySelectorAll('details.day')[n]; if (d) d.open = true; };
@@ -412,7 +480,8 @@
       state.notes[id] && h('p', null, h('strong', null, 'Tu nota: '), state.notes[id]));
   }
   function chooser(curId, takenIds, extra, onPick) {
-    const alts = Engine.alternatives(DB, curId, state.profile, takenIds);
+    // The current one may no longer be offered (doubtful steps), but it still has to be replaceable.
+    const alts = Engine.alternatives([...DB.filter(e => e.id !== curId), INDEX.get(curId)], curId, state.profile, takenIds);
     openDialog(h('h2', null, 'Cambiar ' + INDEX.get(curId).name), alts.length > 0 && extra,
       h('p', { class: 'soft small' }, alts.length ? 'Opciones para un trabajo parecido, con tu equipo y nivel.' : 'No hay otra opción con tu equipo, nivel y zonas a cuidar. Puedes ampliarlos en Perfil.'),
       ...alts.map(ex => h('div', { class: 'ex' }, thumb(ex), h('div', { class: 'name' }, ex.name),
@@ -435,6 +504,8 @@
       const fresh = { ...it, log: buildLog(it, it.work ? it.sets : pending, s.week) };
       const done = cur.log.filter(x => x.done);
       s.items.splice(n, 1, ...(done.length ? [{ ...cur, log: done }] : []), fresh);
+      if (done.length) s.at++;
+      stopTimer();
       if (both.checked) {
         const items = state.plan.days[s.day].items, at = items.findIndex(i => i.id === cur.id);
         if (at >= 0 && !items.some(i => i.id === ex.id)) items[at] = it;
@@ -451,12 +522,12 @@
     }
     const week = currentWeek(), day = state.plan.days[n], { rir } = Engine.weekInfo(week, state.profile.level);
     state.session = {
-      day: n, week, name: day.name, note: '',
+      day: n, week, name: day.name, note: '', at: 0, warm: [...day.warmup], cool: [...day.cooldown],
       // After a long break the first workout stays well away from failure.
       rir: daysOff() >= 14 ? Math.max(3, rir) : rir,
       items: day.items.map(it => ({ ...it, log: buildLog(it, Engine.setsFor(it, week), week) }))
     };
-    stopTimer(); save(); go('session');
+    calMonth = 0; stopTimer(); save(); go('session');
     // Ask the browser not to evict the training log when storage is low.
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   }
@@ -497,74 +568,164 @@
   const EFFORT = { 1: 'Fácil', 2: 'Bien', 3: 'Al límite' };
   const hasWeight = ex => Engine.isLoaded(ex) || ex.pattern === 'vpull';
 
+  // One step at a time: warm-up, exercises, stretches and the final summary.
+  const WARM_SEC = 60, COOL_SEC = 45;
+  const stepsOf = s => [...s.warm.map(id => ({ kind: 'warm', id })), ...s.items.map((it, n) => ({ kind: 'item', id: it.id, it, n })), ...s.cool.map(id => ({ kind: 'cool', id })), { kind: 'end' }];
+  const KIND = { warm: 'Calentamiento', item: 'Ejercicio', cool: 'Estiramiento' };
+  function goStep(i) {
+    const s = state.session, steps = stepsOf(s), from = steps[s.at];
+    // Leaving a guided countdown stops it; the rest between sets keeps running.
+    if (timerKind !== 'rest' || (from && from.it && from.it.work)) stopTimer();
+    s.at = Math.max(0, Math.min(steps.length - 1, i)); save(); go('session');
+  }
+
   function viewSession() {
-    const s = state.session, unit = state.profile.unit;
-    const progress = h('p', { class: 'soft', 'aria-live': 'polite' });
-    const count = () => {
-      const all = s.items.flatMap(i => i.log);
-      progress.textContent = `${all.filter(x => x.done).length} de ${all.length} series, deja ${s.rir} repeticiones en reserva`;
+    const s = state.session, steps = stepsOf(s), at = s.at = Math.min(s.at, steps.length - 1), cur = steps[at], next = steps[at + 1];
+    const same = steps.filter(x => x.kind === cur.kind), finished = x => x.it && x.it.log.every(y => y.done);
+    const back = at > 0 && h('button', { type: 'button', onclick: () => goStep(at - 1) }, 'Anterior');
+    const nextName = next && (next.kind === 'end' ? 'Terminar' : next.kind !== cur.kind ? { warm: 'Ir a calentar', item: 'Empezar ejercicios', cool: 'Ir a estirar' }[next.kind] : 'Siguiente');
+    const head = [
+      h('div', { class: 'step-head' }, h('h1', null, s.name), h('button', { type: 'button', class: 'link small', onclick: showSteps }, 'Ver todo')),
+      h('div', { class: 'steps', 'aria-hidden': 'true' }, steps.slice(0, -1).map((x, i) => h('i', { class: i === at ? 'here' : (x.it ? finished(x) : i < at) ? 'done' : null }))),
+      cur.kind !== 'end' && h('p', { class: 'soft small' }, `${KIND[cur.kind]} ${same.indexOf(cur) + 1} de ${same.length}${cur.kind === 'item' ? `, deja ${s.rir} repeticiones en reserva` : ''}`)
+    ];
+    const body = cur.kind === 'end' ? endStep(s, back) : cur.kind === 'item' ? itemStep(s, cur, back, nextName) : mobStep(cur, back, nextName);
+    return [...head, ...body];
+  }
+
+  function showSteps() {
+    const s = state.session, steps = stepsOf(s);
+    openDialog(h('h2', null, s.name), h('div', { class: 'jump' }, steps.map((x, i) => {
+      const sub = x.kind === 'item' ? `${x.it.log.filter(y => y.done).length} de ${x.it.log.length} series` : x.kind === 'end' ? '' : KIND[x.kind];
+      return h('button', { type: 'button', 'aria-current': i === s.at ? 'step' : null, onclick: () => { $('dialog').close(); goStep(i); } }, h('span', null, x.kind === 'end' ? 'Terminar y guardar' : INDEX.get(x.id).name), h('span', { class: 'soft small' }, sub));
+    })));
+  }
+
+  function mobStep(cur, back, nextName) {
+    const ex = INDEX.get(cur.id), sec = cur.kind === 'warm' ? WARM_SEC : COOL_SEC, s = state.session, at = s.at;
+    const start = h('button', { type: 'button', class: 'primary', onclick: () => {
+      countdown(KIND[cur.kind], sec, () => { if (state.session === s && s.at === at && view === 'session') { start.replaceWith(ahead); ahead.focus(); } }, { stop: true });
+    } }, `Empezar ${clock(sec)}`);
+    const ahead = h('button', { type: 'button', class: 'primary', onclick: () => goStep(at + 1) }, nextName);
+    const after = stepsOf(s).findIndex((x, i) => i > at && x.kind !== cur.kind);
+    return [
+      h('section', { class: 'set-ex' }, h('h3', null, ex.name),
+        h('p', { class: 'soft small' }, `${cur.kind === 'warm' ? 'Muévete despacio y sin rebotes' : 'Mantén la posición sin que duela y respira'}, ${sec} segundos${ex.perSide ? ', la mitad por cada lado' : ''}.`),
+        drawing(ex), !Figures.has(ex.id) && ex.steps.length > 0 && h('ol', null, ex.steps.map(x => h('li', null, x))),
+        h('div', { class: 'links' }, h('button', { type: 'button', class: 'link small', onclick: () => showExercise(ex.id) }, 'Ver técnica'),
+          h('button', { type: 'button', class: 'link small', onclick: () => goStep(after) }, cur.kind === 'warm' ? 'Saltar calentamiento' : 'Saltar estiramiento'))),
+      h('div', { class: 'bar' }, back, start, h('button', { type: 'button', 'aria-label': `Saltar ${ex.name}`, onclick: () => goStep(at + 1) }, 'Saltar'))
+    ];
+  }
+
+  // Work and rest in turns for timed exercises, until the last set.
+  function runWork(it) {
+    const s = state.session, pending = () => state.session === s && s.items.includes(it) && it.log.find(x => !x.done);
+    const refresh = () => { if (view === 'session') render(); };
+    const work = () => {
+      const set = pending();
+      if (!set) return;
+      countdown('Trabaja', it.work, () => {
+        set.done = true; save(); refresh();
+        if (pending()) { if (it.rest) countdown('Descanso', it.rest, work, { stop: true }); else work(); } else toast('Ejercicio completado');
+      }, { stop: true, skip: false });
     };
-    count();
-    const cards = s.items.map((it, n) => {
-      const ex = INDEX.get(it.id);
-      const hint = h('div', { class: 'soft small', 'aria-live': 'polite' });
-      const paintHint = () => { const set = it.log.find(x => !x.done) || it.log[it.log.length - 1]; hint.textContent = loadHint(ex, set.w); };
-      const rows = it.log.map((set, i) => {
-        const field = (key, label, max, step) => h('label', null, h('input', {
-          type: 'number', min: 0, max, step, inputmode: 'decimal', value: set[key] || '', 'aria-label': `${label}, serie ${i + 1}, ${ex.name}`,
-          oninput: e => {
-            const old = set[key];
-            set[key] = num(e.target.value, max);
-            // Carry a new weight to the following pending sets that still had the old one.
-            if (key === 'w') it.log.slice(i + 1).forEach((x, k) => {
-              if (!x.done && x.w === old) { x.w = set.w; const inp = rows[i + 1 + k].querySelector('input'); if (inp) inp.value = set.w || ''; }
-            });
-            paintHint(); save();
-          } }), label);
-        const btn = h('button', { type: 'button', onclick: () => {
-          if (!set.done && !it.work && !set.r) return toast('Escribe cuántas repeticiones hiciste.');
-          set.done = !set.done; if (!set.done) set.e = 0;
-          paint(); paintHint(); count(); save();
-          if (set.done && it.rest) startTimer(it.rest); else stopTimer();
-        } });
-        const effort = it.work ? null : h('div', { class: 'effort', role: 'group', 'aria-label': `Esfuerzo de la serie ${i + 1}, ${ex.name}` },
-          Object.entries(EFFORT).map(([v, label]) => h('button', { type: 'button', 'data-e': v, onclick: () => { set.e = set.e === +v ? 0 : +v; paint(); save(); } }, label)));
-        const row = h('div', { class: 'set' }, h('b', null, h('span', null, 'Serie '), String(i + 1)),
-          it.work ? h('span', null, clock(it.work)) : [hasWeight(ex) ? field('w', unit, 2000, 'any') : null, field('r', ex.perSide ? 'por lado' : 'reps', 999, 1)], btn);
-        const paint = () => {
-          row.classList.toggle('done', set.done); btn.textContent = set.done ? 'Hecha' : 'Listo';
-          btn.setAttribute('aria-label', `Serie ${i + 1} hecha, ${ex.name}`); btn.setAttribute('aria-pressed', set.done);
-          if (effort) { effort.hidden = !set.done; effort.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.e === set.e)); }
-        };
-        paint();
-        return h('div', null, row, effort);
-      });
-      paintHint();
-      const tip = tipFor(it, s.week);
-      const summary = h('summary', null), setSummary = () => { summary.textContent = state.notes[it.id] ? 'Nota: ' + state.notes[it.id] : 'Agregar nota'; };
-      setSummary();
-      const note = h('details', { class: 'note small' }, summary, h('textarea', { rows: 2, maxlength: 300, 'aria-label': 'Nota para ' + ex.name, placeholder: 'Por ejemplo: asiento en 4', oninput: e => {
-        const v = e.target.value.trim();
-        if (v) state.notes[it.id] = v; else delete state.notes[it.id];
-        setSummary(); save();
-      } }, state.notes[it.id] || ''));
-      return h('section', { class: 'set-ex' },
-        h('div', { class: 'set-head' }, media(ex.id, 'thumb', ''), h('div', { class: 'grow' }, h('h3', null, ex.name), h('div', { class: 'soft small' }, dose(it, s.week)), tip && h('div', { class: 'tip small' }, tip), hint)),
-        !MEDIA && drawing(ex),
-        h('div', { class: 'links' }, h('button', { type: 'button', class: 'link small', 'aria-label': 'Ver técnica de ' + ex.name, onclick: () => showExercise(ex.id) }, 'Ver técnica'),
-          h('button', { type: 'button', class: 'link small', 'aria-label': 'Cambiar ' + ex.name, onclick: () => showSessionSwap(n) }, 'Cambiar')),
-        note, rows);
+    countdown('Prepárate', 5, work, { stop: true });
+  }
+
+  function itemStep(s, cur, back, nextName) {
+    const it = cur.it, n = cur.n, unit = state.profile.unit, ex = INDEX.get(it.id), at = s.at;
+    const hint = h('div', { class: 'soft small', 'aria-live': 'polite' }), ramp = h('div');
+    // Approach sets go only before the first heavy exercise of the day.
+    const heavy = s.items.findIndex(x => { const e = INDEX.get(x.id); return Engine.isLoaded(e) && Engine.isCompound(e); }) === n;
+    const pending = () => it.log.find(x => !x.done);
+    const paintHint = () => {
+      const set = pending() || it.log[it.log.length - 1];
+      hint.textContent = loadHint(ex, set.w);
+      ramp.replaceChildren();
+      if (!heavy || it.log.some(x => x.done)) return;
+      const list = Engine.rampUp(ex, set.w, kit());
+      if (list.length) ramp.append(h('div', { class: 'ramp small' }, h('strong', null, `Antes de tus ${kg(set.w)}, sube poco a poco:`),
+        h('ul', null, list.map(x => h('li', null, `${kg(x.w)} × ${x.reps}`))), h('span', { class: 'soft' }, 'Descansa cerca de 1 minuto entre ellas. No cuentan como series.')));
+      else if (!set.w) ramp.append(h('p', { class: 'ramp small' }, 'Escribe tu peso y te digo con cuáles ir subiendo antes de la primera serie.'));
+    };
+    const rows = it.log.map((set, i) => {
+      const field = (key, label, max, step) => h('label', null, h('input', {
+        type: 'number', min: 0, max, step, inputmode: 'decimal', value: set[key] || '', 'aria-label': `${label}, serie ${i + 1}`,
+        oninput: e => {
+          const old = set[key];
+          set[key] = num(e.target.value, max);
+          // Carry a new weight to the following pending sets that still had the old one.
+          if (key === 'w') it.log.slice(i + 1).forEach((x, k) => {
+            if (!x.done && x.w === old) { x.w = set.w; const inp = rows[i + 1 + k].querySelector('input'); if (inp) inp.value = set.w || ''; }
+          });
+          paintHint(); save();
+        } }), label);
+      const undo = h('button', { type: 'button', 'aria-label': `Deshacer la serie ${i + 1}`, onclick: () => { set.done = false; set.e = 0; stopTimer(); save(); render(); } }, 'Deshacer');
+      // Effort is asked for the last finished set only, to keep the screen short.
+      const last = set.done && !it.work && it.log.filter(x => x.done).pop() === set;
+      const effort = last && h('div', { class: 'effort', role: 'group', 'aria-label': `Esfuerzo de la serie ${i + 1}` },
+        Object.entries(EFFORT).map(([v, label]) => h('button', { type: 'button', 'aria-pressed': String(set.e === +v), onclick: e => {
+          set.e = set.e === +v ? 0 : +v; save();
+          effort.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === e.currentTarget && set.e === +v)));
+        } }, label)));
+      return h('div', null, h('div', { class: set.done ? 'set done' : 'set' }, h('b', null, h('span', null, 'Serie '), String(i + 1)),
+        it.work ? h('span', null, clock(it.work)) : [hasWeight(ex) ? field('w', unit, 2000, 'any') : null, field('r', ex.perSide ? 'por lado' : 'reps', 999, 1)],
+        set.done ? undo : h('span', { class: 'soft small pend' }, 'Pendiente')), effort);
     });
-    return [h('h1', null, s.name), progress,
-      h('p', { class: 'soft small' }, 'Al marcar una serie puedes indicar el esfuerzo. Fácil: podías hacer 5 o más. Bien: de 1 a 4 más. Al límite: ninguna más.'),
-      ...cards,
+    paintHint();
+    const mark = () => {
+      const set = pending();
+      if (!it.work && !set.r) {
+        const inp = [...rows[it.log.indexOf(set)].querySelectorAll('input')].pop();
+        inp.focus({ preventScroll: true }); inp.scrollIntoView({ block: 'center' });
+        return toast('Escribe cuántas repeticiones hiciste.');
+      }
+      set.done = true; save(); render();
+      const main = document.querySelector('.bar .primary');
+      if (main) main.focus({ preventScroll: true });
+      if (it.rest && (pending() || n < s.items.length - 1)) startRest(it.rest); else stopTimer();
+    };
+    const tip = tipFor(it, s.week);
+    const summary = h('summary', null), setSummary = () => { summary.textContent = state.notes[it.id] ? 'Nota: ' + state.notes[it.id] : 'Agregar nota'; };
+    setSummary();
+    const note = h('details', { class: 'note small' }, summary, h('textarea', { rows: 2, maxlength: 300, 'aria-label': 'Nota para ' + ex.name, placeholder: 'Por ejemplo: asiento en 4', oninput: e => {
+      const v = e.target.value.trim();
+      if (v) state.notes[it.id] = v; else delete state.notes[it.id];
+      setSummary(); save();
+    } }, state.notes[it.id] || ''));
+    const set = pending(), number = it.log.indexOf(set) + 1;
+    return [
+      h('section', { class: 'set-ex' },
+        h('div', { class: 'set-head' }, media(ex.id, 'thumb', ''), h('div', { class: 'grow' }, h('h3', null, ex.name), h('div', { class: 'soft small' }, dose(it, s.week)), tip && h('div', { class: 'tip small' }, tip), hint)),
+        !MEDIA && drawing(ex), ramp, rows,
+        it.log.some(x => x.done) && !it.work && h('p', { class: 'soft small' }, 'Esfuerzo. Fácil: podías hacer 5 o más. Bien: de 1 a 4 más. Al límite: ninguna más.'),
+        h('div', { class: 'links' }, h('button', { type: 'button', class: 'link small', onclick: () => showExercise(ex.id) }, 'Ver técnica'),
+          h('button', { type: 'button', class: 'link small', onclick: () => showSessionSwap(n) }, 'Cambiar ejercicio'),
+          it.work && set && h('button', { type: 'button', class: 'link small', onclick: mark }, 'Marcar sin cronómetro')),
+        note),
+      h('div', { class: 'bar' }, back,
+        !set ? h('button', { type: 'button', class: 'primary', onclick: () => goStep(at + 1) }, nextName)
+          : it.work ? h('button', { type: 'button', class: 'primary', onclick: () => runWork(it) }, `Empezar ${clock(it.work)}`)
+            : h('button', { type: 'button', class: 'primary', onclick: mark }, `Serie ${number} lista`),
+        set && h('button', { type: 'button', 'aria-label': `Saltar ${ex.name}`, onclick: () => goStep(at + 1) }, 'Saltar'))
+    ];
+  }
+
+  function endStep(s, back) {
+    const all = s.items.flatMap(i => i.log), left = s.items.filter(i => i.log.some(x => !x.done));
+    return [
+      h('h2', { style: 'margin-top:8px' }, 'Terminar entrenamiento'),
+      h('p', null, `Hiciste ${all.filter(x => x.done).length} de ${all.length} series.`),
+      left.length > 0 && h('div', null, h('p', { class: 'soft small' }, 'Te falta algo en estos ejercicios; toca uno para volver:'),
+        h('div', { class: 'jump' }, left.map(i => h('button', { type: 'button', onclick: () => goStep(s.warm.length + s.items.indexOf(i)) }, h('span', null, INDEX.get(i.id).name), h('span', { class: 'soft small' }, `${i.log.filter(x => x.done).length} de ${i.log.length}`))))),
       h('label', { class: 'field' }, 'Comentario del entrenamiento (opcional)', h('textarea', { rows: 2, maxlength: 500, oninput: e => { s.note = e.target.value; save(); } }, s.note)),
-      h('div', { class: 'actions' },
-        h('button', { type: 'button', class: 'primary', onclick: finishSession }, 'Terminar y guardar'),
-        h('button', { type: 'button', onclick: () => {
-          if (!confirm('Se perderán las series anotadas en este entrenamiento. ¿Descartarlo?')) return;
-          state.session = null; stopTimer(); save(); go('plan');
-        } }, 'Descartar'))];
+      h('button', { type: 'button', class: 'link small', style: 'color:var(--warn);padding-left:0', onclick: () => {
+        if (!confirm('Se perderán las series anotadas en este entrenamiento. ¿Descartarlo?')) return;
+        state.session = null; stopTimer(); save(); go('plan');
+      } }, 'Descartar entrenamiento'),
+      h('div', { class: 'bar' }, back, h('button', { type: 'button', class: 'primary', onclick: finishSession }, 'Terminar y guardar'))
+    ];
   }
 
   function finishSession() {
@@ -628,6 +789,82 @@
       recent.length > 5 && h('details', { class: 'small' }, h('summary', null, `Ver ${recent.length - 5} más`), table(recent.slice(5))));
   }
 
+  // ---------- week and calendar ----------
+  const WEEK = [1, 2, 3, 4, 5, 6, 0], DAY_NAME = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+  const trainedOn = () => new Set(state.logs.map(l => dayKey(l.at)));
+
+  function weekSection() {
+    if (!state.logs.length) return null;
+    const now = Engine.weekStart(Date.now()), prev = Engine.weekStart(now - 1), end = Engine.weekStart(now + 8 * 86400000);
+    const a = Engine.doneVolume(state.logs, INDEX, now, end), b = Engine.doneVolume(state.logs, INDEX, prev, now);
+    const days = (from, to) => new Set(state.logs.filter(l => Date.parse(l.at) >= from && Date.parse(l.at) < to).map(l => dayKey(l.at))).size;
+    const rows = Engine.MUSCLE_LIST.filter(m => a[m] || b[m]), d1 = days(now, end), d0 = days(prev, now);
+    return h('section', null, h('h2', null, 'Esta semana'),
+      h('p', null, h('strong', null, `${d1}${state.profile ? ` de ${state.profile.days}` : ''} días de entrenamiento. `), h('span', { class: 'soft' }, `La semana pasada: ${d0}.`)),
+      rows.length ? h('div', { class: 'scroll' }, h('table', null, h('thead', null, h('tr', null, h('th', null, 'Series hechas'), h('th', { class: 'num' }, 'Esta semana'), h('th', { class: 'num' }, 'La pasada'))),
+        h('tbody', null, rows.map(m => h('tr', null, h('td', null, m), h('td', { class: 'num' }, fmt(a[m])), h('td', { class: 'num' }, fmt(b[m]))))))) : h('p', { class: 'soft' }, 'Sin series en estas dos semanas.'),
+      rows.length > 0 && h('p', { class: 'soft small' }, 'La semana va de lunes a domingo. El trabajo secundario cuenta media serie.'));
+  }
+
+  let calMonth = 0; // months from the current one
+  function calendarSection() {
+    const today = new Date(), first = new Date(today.getFullYear(), today.getMonth() + calMonth, 1), done = trainedOn(), key = dayKey(today);
+    const count = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate(), cells = Array((first.getDay() + 6) % 7).fill(null);
+    for (let d = 1; d <= count; d++) cells.push(new Date(first.getFullYear(), first.getMonth(), d));
+    while (cells.length % 7) cells.push(null);
+    const cell = d => {
+      if (!d) return h('td');
+      const k = dayKey(d), did = done.has(k), plan = !did && k >= key && state.weekdays.includes(d.getDay());
+      return h('td', { class: [did && 'did', plan && 'plan', k === key && 'today'].filter(Boolean).join(' ') || null }, h('span', { 'aria-label': `${d.getDate()}${did ? ', entrenaste' : plan ? ', te toca' : ''}${k === key ? ', hoy' : ''}` }, String(d.getDate())));
+    };
+    const move = n => () => { calMonth += n; const y = scrollY; render(); scrollTo(0, y); };
+    const month = [...done].filter(k => k.startsWith(dayKey(first).slice(0, 7))).length;
+    return h('section', null, h('h2', null, 'Calendario'),
+      h('div', { class: 'cal-nav' }, h('button', { type: 'button', 'aria-label': 'Mes anterior', onclick: move(-1) }, '‹'),
+        h('strong', { 'aria-live': 'polite' }, first.toLocaleDateString('es-MX', { month: 'long', year: 'numeric' })), h('button', { type: 'button', 'aria-label': 'Mes siguiente', disabled: calMonth >= 1, onclick: move(1) }, '›')),
+      h('table', { class: 'cal' }, h('thead', null, h('tr', null, WEEK.map(d => h('th', { abbr: DAY_NAME[d], 'aria-label': DAY_NAME[d] }, 'DLMXJVS'[d])))),
+        h('tbody', null, Array.from({ length: cells.length / 7 }, (_, w) => h('tr', null, cells.slice(w * 7, w * 7 + 7).map(cell))))),
+      h('p', { class: 'soft small' }, `${month === 1 ? '1 día entrenado' : `${month} días entrenados`} este mes. Relleno: entrenaste.${state.weekdays.length ? ' Borde punteado: te toca.' : ' Elige tus días en Plan para verlos aquí.'}`));
+  }
+
+  // ---------- body measurements ----------
+  let sizeKey = 'waist';
+  const CM = 2.54;
+  function sizeSection() {
+    const unit = state.profile && state.profile.unit === 'lb' ? 'in' : 'cm', names = Object.entries(Store.SIZES), today = dayKey(Date.now());
+    const conv = (v, from) => from === unit ? v : from === 'in' ? v * CM : v / CM, show = (v, from) => fmt(Math.round(conv(v, from) * 10) / 10);
+    const inputs = Object.fromEntries(names.map(([k, label]) => [k, h('input', { type: 'number', min: 1, max: 500, step: 'any', inputmode: 'decimal', 'aria-label': `${label} en ${unit}` })]));
+    const day = h('input', { type: 'date', value: today, max: today, 'aria-label': 'Fecha de las medidas' });
+    const list = [...state.sizes].sort((a, b) => Date.parse(a.at) - Date.parse(b.at)), recent = [...list].reverse();
+    const pts = list.filter(b => b[sizeKey]).map(b => ({ t: Date.parse(b.at), v: conv(b[sizeKey], b.unit), text: `${show(b[sizeKey], b.unit)} ${unit}` }));
+    const table = rows => h('div', { class: 'scroll' }, h('table', null, h('thead', null, h('tr', null, h('th', null, 'Fecha'), names.map(([, l]) => h('th', { class: 'num' }, l)), h('th'))),
+      h('tbody', null, rows.map(b => h('tr', null, h('td', null, fmtShort(b.at)), names.map(([k]) => h('td', { class: 'num' }, b[k] ? show(b[k], b.unit) : 'sin dato')),
+        h('td', { class: 'num' }, h('button', { type: 'button', class: 'link small', 'aria-label': `Borrar las medidas del ${fmtDate(b.at)}`, onclick: () => {
+          if (!confirm(`¿Borrar las medidas del ${fmtDate(b.at)}?`)) return;
+          state.sizes.splice(state.sizes.indexOf(b), 1); save(); render();
+        } }, 'Borrar')))))));
+    return h('section', null, h('h2', null, 'Medidas corporales'),
+      h('p', { class: 'soft small' }, `En ${unit === 'cm' ? 'centímetros' : 'pulgadas'}. Llena solo las que quieras y mide siempre en el mismo punto.`),
+      h('form', { novalidate: true, onsubmit: ev => {
+        ev.preventDefault();
+        const got = names.map(([k]) => [k, num(inputs[k].value, 500)]).filter(x => x[1]), key = day.value;
+        if (!got.length) return toast('Escribe al menos una medida.');
+        if (!key) return toast('Elige la fecha.');
+        if (key > dayKey(Date.now())) return toast('La fecha no puede ser futura.');
+        // One entry per day: a second one completes or corrects the first.
+        const old = state.sizes.find(b => dayKey(b.at) === key), base = { waist: 0, arm: 0, thigh: 0 };
+        if (old) for (const k in base) base[k] = conv(old[k], old.unit);
+        state.sizes = state.sizes.filter(b => b !== old);
+        state.sizes.push({ at: new Date(key + 'T12:00:00').toISOString(), unit, ...base, ...Object.fromEntries(got) });
+        save(); render(); toast(`${old ? 'Medidas actualizadas' : 'Medidas guardadas'}: ${fmtDate(key + 'T12:00:00')}`);
+      } }, h('div', { class: 'edit-fields' }, names.map(([k, label]) => h('label', null, label, inputs[k]))),
+        h('div', { class: 'inline', style: 'margin-top:12px' }, day, h('button', null, 'Guardar medidas'))),
+      list.length > 0 && h('div', { class: 'chips' }, names.map(([k, label]) => h('label', { class: 'chip' }, h('input', { type: 'radio', name: 'size', checked: k === sizeKey, onchange: () => { sizeKey = k; const y = scrollY; render(); scrollTo(0, y); } }), h('span', null, label)))),
+      list.length > 0 && (pts.length > 1 ? Charts.line(pts, { label: Store.SIZES[sizeKey], fmt, date: fmtShort }) : h('p', { class: 'soft' }, 'La gráfica aparece cuando tengas esta medida en dos días distintos.')),
+      recent.length > 0 && table(recent.slice(0, 5)),
+      recent.length > 5 && h('details', { class: 'small' }, h('summary', null, `Ver ${recent.length - 5} más`), table(recent.slice(5))));
+  }
+
   function exerciseSection() {
     const unit = state.profile ? state.profile.unit : 'kg';
     const ids = [...new Set(state.logs.flatMap(l => l.items.map(i => i.id)))].filter(id => !INDEX.get(id).timed)
@@ -676,7 +913,7 @@
     return [
       h('h1', null, 'Progreso'),
       h('p', { class: 'soft' }, state.logs.length === 1 ? '1 entrenamiento guardado' : `${state.logs.length} entrenamientos guardados`),
-      exerciseSection(), bodySection(),
+      weekSection(), calendarSection(), exerciseSection(), bodySection(), sizeSection(),
       state.logs.length > 0 && h('h2', null, 'Entrenamientos'),
       ...state.logs.map((l, i) => h('details', { class: 'day' }, h('summary', null, l.name, h('span', { class: 'soft small' }, `${fmtDate(l.at)}, semana ${l.week}`)),
         h('div', { class: 'day-body' }, h('table', null, h('tbody', null, l.items.map(it => h('tr', null, h('td', null, INDEX.get(it.id).name), h('td', null, text(it, l.unit)))))),
@@ -689,22 +926,27 @@
     ];
   }
 
-  // ---------- rest timer ----------
-  let timerId, endAt, audio;
-  function stopTimer() { clearInterval(timerId); $('timer').hidden = true; document.body.classList.remove('resting'); }
-  function startTimer(sec) {
+  // ---------- countdowns ----------
+  let timerId, endAt, audio, timerKind = '';
+  function stopTimer() { clearInterval(timerId); timerKind = ''; $('timer').hidden = true; document.body.classList.remove('resting'); }
+  const startRest = sec => countdown('Descanso', sec, () => toast('Descanso terminado'), { plus: true, kind: 'rest' });
+  // Based on the clock, so it stays right if the phone slows the page down.
+  function countdown(label, sec, onDone, { plus, stop, skip = true, kind = 'guided' } = {}) {
     stopTimer();
+    timerKind = kind;
     endAt = Date.now() + sec * 1000;
     // Created on a click so that browsers let it play later.
     try { audio = audio || new AudioContext(); audio.resume(); } catch (e) { audio = null; }
-    const left = h('strong', null, clock(sec));
-    $('timer').replaceChildren('Descanso', left,
-      h('button', { type: 'button', onclick: () => { endAt += 30000; tick(); } }, '+30 s'), h('button', { type: 'button', onclick: stopTimer }, 'Saltar'));
+    const left = h('strong', null, clock(sec)), end = () => { stopTimer(); beep(); if (navigator.vibrate) navigator.vibrate([200, 100, 200]); onDone(); };
+    $('timer').replaceChildren(...[label, left,
+      plus && h('button', { type: 'button', onclick: () => { endAt += 30000; tick(); } }, '+30 s'),
+      stop && h('button', { type: 'button', onclick: stopTimer }, 'Parar'),
+      skip && h('button', { type: 'button', onclick: () => { stopTimer(); if (kind !== 'rest') onDone(); } }, 'Saltar')].filter(Boolean));
     $('timer').hidden = false;
     document.body.classList.add('resting');
     const tick = () => {
       const s = Math.ceil((endAt - Date.now()) / 1000);
-      if (s <= 0) { stopTimer(); beep(); if (navigator.vibrate) navigator.vibrate([200, 100, 200]); toast('Descanso terminado'); } else left.textContent = clock(s);
+      if (s <= 0) end(); else left.textContent = clock(s);
     };
     timerId = setInterval(tick, 250);
   }
@@ -730,10 +972,34 @@
   }
   document.addEventListener('visibilitychange', keepAwake);
 
+  // ---------- new version ----------
+  let waiting = null, checkedAt = Date.now();
+  function showUpdate() {
+    const box = $('update');
+    box.hidden = !waiting || view === 'session'; // never in the middle of a workout
+    if (!box.hidden && !box.firstChild) box.append(h('span', null, 'Hay una versión nueva de Rutina. Tus datos se conservan.'),
+      h('button', { type: 'button', class: 'primary', onclick: e => { e.currentTarget.disabled = true; waiting.postMessage('update'); } }, 'Actualizar'));
+  }
+  function watchUpdates() {
+    const sw = navigator.serviceWorker, hadOne = !!sw.controller;
+    let reloading = false;
+    sw.addEventListener('controllerchange', () => { if (hadOne && !reloading) { reloading = true; location.reload(); } });
+    sw.register('sw.js').then(reg => {
+      const found = () => { if (reg.waiting && sw.controller) { waiting = reg.waiting; showUpdate(); } };
+      found();
+      reg.addEventListener('updatefound', () => { const w = reg.installing; if (w) w.addEventListener('statechange', found); });
+      // An installed app can stay open for days: look again when it comes back.
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden || Date.now() - checkedAt < 3600000) return;
+        checkedAt = Date.now(); reg.update().catch(() => {});
+      });
+    }).catch(() => {});
+  }
+
   document.body.classList.toggle('no-media', !MEDIA);
   $('media-credit').hidden = !MEDIA;
 
-  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) watchUpdates();
 
   render();
 })();

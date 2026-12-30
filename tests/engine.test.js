@@ -104,3 +104,41 @@ test('alternatives respect the profile and skip exercises already in the day', (
   assert.ok(alts.length);
   assert.ok(alts.every(e => E.allowed(e, p) && !['0289', '0314'].includes(e.id)));
 });
+
+test('approach sets are lighter, rising and buildable', () => {
+  const kit = E.defaultKit('kg');
+  assert.deepEqual(E.rampUp(bench, 50, kit).map(s => s.w), [20, 30, 40]);
+  assert.deepEqual(E.rampUp(bench, 20, kit), []);
+  assert.deepEqual(E.rampUp(bench, 0, kit), []);
+  for (const ex of db.filter(E.isLoaded)) for (const w of [5, 17.5, 60, 140]) {
+    const r = E.rampUp(ex, w, kit), loads = E.loadsFor(ex, kit);
+    r.forEach((s, i) => assert.ok(s.w < w && loads.includes(s.w) && (!i || s.w > r[i - 1].w), ex.id));
+  }
+});
+
+test('weeks start on Monday and only count what was done', () => {
+  const sun = new Date(2026, 11, 27, 20).getTime(), mon = new Date(2026, 11, 28, 6).getTime(), start = E.weekStart(mon);
+  assert.equal(start, new Date(2026, 11, 28).getTime());
+  assert.ok(E.weekStart(sun) < start);
+  const log = t => ({ at: new Date(t).toISOString(), items: [{ id: '0025', sets: [{ w: 1, r: 1 }, { w: 1, r: 1 }] }] });
+  assert.equal(E.doneVolume([log(sun), log(mon)], index, start, start + 7 * 864e5)['Pecho'], 2);
+});
+
+test('the next block keeps what improves and replaces what is stuck or skipped', () => {
+  const p = { goal: 'muscle', level: 2, days: 3, minutes: 60, gear: GEAR.gym, care: [], focus: 'none', unit: 'kg' };
+  const plan = { id: '1', ...E.generate(db, p, 5) };
+  const day = plan.days[0], up = day.items[0].id, stuck = day.items[1].id, skipped = day.items[2].id;
+  const logs = [1, 2, 3, 4].map(w => ({ at: `2026-12-0${w}T10:00:00Z`, plan: '1', week: w, unit: 'kg', items: [
+    { id: up, sets: [{ w: 40 + w * 5, r: 8, e: 2 }] }, { id: stuck, sets: [{ w: w === 4 ? 90 : 30, r: 8, e: 2 }] }] }));
+  const b = E.nextBlock(plan, logs, p, db, index), kind = id => b.changes.find(c => c.id === id && c.day === 0);
+  assert.equal(kind(up).kind, 'up'); assert.ok(kind(up).gain > 0);
+  assert.ok(kind(stuck).kind === 'stuck' && kind(stuck).to && kind(skipped).kind === 'skipped' && kind(skipped).to);
+  for (const d of b.days) {
+    const ids = d.items.map(i => i.id);
+    assert.equal(new Set(ids).size, ids.length);
+    assert.ok(E.dayMinutes(d, index) <= p.minutes);
+    for (const id of ids) assert.ok(E.allowed(index.get(id), p));
+  }
+  const hard = logs.map(l => ({ ...l, items: l.items.map(i => ({ ...i, sets: [1, 2, 3].map(() => ({ ...i.sets[0], e: 3 })) })) }));
+  assert.ok(E.nextBlock(plan, hard, p, db, index).hard && !E.nextBlock(plan, hard, p, db, index).added);
+});

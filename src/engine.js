@@ -340,7 +340,77 @@
     return sets ? { ...item, sets } : item;
   }
 
+  // Lighter sets before the first heavy exercise, only with weights that can be built.
+  function rampUp(ex, weight, kit) {
+    if (!weight || !isLoaded(ex)) return [];
+    const loads = loadsFor(ex, kit), plan = loadKind(ex) === 'bb' ? [[0.4, 10], [0.6, 6], [0.8, 3]] : [[0.5, 8], [0.75, 4]];
+    const out = [];
+    for (const [k, reps] of plan) {
+      const w = atMost(loads, weight * k);
+      if (w < weight * 0.9 && (!out.length || w > out[out.length - 1].w)) out.push({ w, reps });
+    }
+    return out;
+  }
+
+  // ---------- what was actually done ----------
+  // Weeks run from Monday to Sunday, in local time.
+  function weekStart(t) {
+    const d = new Date(t);
+    d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - (d.getDay() + 6) % 7);
+    return d.getTime();
+  }
+  function doneVolume(logs, index, from, to) {
+    const v = Object.fromEntries(MUSCLE_LIST.map(m => [m, 0]));
+    for (const l of logs) {
+      const t = Date.parse(l.at);
+      if (t < from || t >= to) continue;
+      for (const i of l.items) { const share = MUSCLES[index.get(i.id).pattern] || {}; for (const m in share) v[m] += i.sets.length * share[m]; }
+    }
+    return v;
+  }
+
+  // Next block from what happened in this one: keep what improves, replace what is stuck or
+  // was never done, and add a few sets when the effort left room. Deload weeks do not count.
+  function nextBlock(plan, logs, profile, db, index) {
+    const own = logs.filter(l => l.plan === plan.id && l.week < BLOCK_WEEKS).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+    const rated = own.flatMap(l => l.items.flatMap(i => i.sets)).filter(s => s.e);
+    const hard = rated.length >= 6 && rated.filter(s => s.e === 3).length * 2 > rated.length;
+    const taken = new Set(plan.days.flatMap(d => d.items.map(i => i.id)));
+    const best = (l, id) => Math.max(0, ...l.items.filter(i => i.id === id).flatMap(i => i.sets).map(s => s.w ? convert(s.w, l.unit, profile.unit) * (1 + s.r / 30) : 0));
+    const reps = (l, id) => Math.max(0, ...l.items.filter(i => i.id === id).flatMap(i => i.sets).map(s => s.r));
+    const changes = [];
+    const days = plan.days.map((d, n) => ({ ...d, items: d.items.map(item => {
+      const ex = index.get(item.id), used = own.filter(l => l.items.some(i => i.id === item.id));
+      if (ex.timed) return { ...item };
+      const value = used.some(l => best(l, item.id)) ? best : reps, marks = used.map(l => value(l, item.id)).filter(Boolean);
+      const first = marks[0], top = marks[marks.length - 1];
+      const kind = !marks.length ? 'skipped' : marks.length >= 2 && top > first * 1.01 ? 'up' : marks.length >= 3 ? 'stuck' : 'keep';
+      if (kind === 'skipped' || kind === 'stuck') {
+        const to = alternatives(db.includes(ex) ? db : [...db, ex], ex.id, profile, [...taken]).find(e => e.pattern === ex.pattern);
+        if (to) { taken.add(to.id); changes.push({ day: n, id: ex.id, to: to.id, kind }); return itemFor(to, profile, item.sets); }
+      }
+      changes.push({ day: n, id: ex.id, kind, gain: kind === 'up' ? Math.round((top / first - 1) * 100) : 0 });
+      return { ...item };
+    }) }));
+    // A replacement can take longer (one side at a time): keep the day within its time.
+    days.forEach((d, n) => {
+      const limit = Math.max(profile.minutes, dayMinutes(plan.days[n], index));
+      for (let i = d.items.length - 1; i >= 0; i--) while (dayMinutes(d, index) > limit && !d.items[i].work && d.items[i].sets > 1) d.items[i].sets--;
+    });
+    const cap = profile.level === 1 ? 3 : 4;
+    let added = 0;
+    if (!hard) for (const d of days) {
+      let extra = 0;
+      for (const item of d.items) {
+        if (extra === 2 || item.work || item.sets >= cap || !COMPOUND.has(index.get(item.id).pattern)) continue;
+        item.sets++;
+        if (dayMinutes(d, index) > profile.minutes) item.sets--; else { extra++; added++; }
+      }
+    }
+    return { days, changes, hard, added };
+  }
+
   // Main muscles first; empty for warm-ups, stretches and cardio.
   const musclesOf = ex => Object.entries(MUSCLES[ex.pattern] || {}).sort((a, b) => b[1] - a[1]).map(e => e[0]);
-  return { musclesOf, BLOCK_WEEKS, WARMUP_MIN, COOLDOWN_MIN, MUSCLE_LIST, GOALS, FOCUS, SPLITS, generate, isSparse, alternatives, prescribe, weeklyVolume, dayMinutes, weekInfo, setsFor, suggest, allowed, isLoaded, defaultKit, loadsFor, loadKind, platesFor, longestGap, gapFactor, convert, oneRep, itemFor };
+  return { isCompound: ex => COMPOUND.has(ex.pattern), rampUp, weekStart, doneVolume, nextBlock, musclesOf, BLOCK_WEEKS, WARMUP_MIN, COOLDOWN_MIN, MUSCLE_LIST, GOALS, FOCUS, SPLITS, generate, isSparse, alternatives, prescribe, weeklyVolume, dayMinutes, weekInfo, setsFor, suggest, allowed, isLoaded, defaultKit, loadsFor, loadKind, platesFor, longestGap, gapFactor, convert, oneRep, itemFor };
 });
