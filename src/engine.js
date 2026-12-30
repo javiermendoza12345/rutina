@@ -410,7 +410,127 @@
     return { days, changes, hard, added };
   }
 
+  // ---------- supersets ----------
+  // Two exercises for different muscles, one set of each and then a single rest. Paired items share
+  // the same `pair` number. Squats and hinges stay alone: they tire the whole body.
+  const PAIR_GAP = 15;
+  const FIXED = ['bb', 'cable', 'mach', 'bar', 'dip'];
+  const mateOf = (items, item) => item.pair ? items.find(x => x !== item && x.pair === item.pair) || null : null;
+  function canPair(a, b, goal) {
+    const alone = ex => ex.timed || ['squat', 'hinge'].includes(ex.pattern) || (goal === 'strength' && COMPOUND.has(ex.pattern));
+    if (alone(a) || alone(b)) return false;
+    // Two stations at once are hard to hold in a gym.
+    if ([a, b].every(ex => ex.gear.some(g => FIXED.includes(g)))) return false;
+    const other = MUSCLES[b.pattern] || {};
+    return !Object.keys(MUSCLES[a.pattern] || {}).some(m => m in other);
+  }
+  function pairUp(items, index, goal) {
+    const left = items.map(i => ({ ...i, pair: 0 })), out = [];
+    let n = 0;
+    while (left.length) {
+      const a = left.shift();
+      out.push(a);
+      const fits = left.filter(b => canPair(index.get(a.id), index.get(b.id), goal));
+      if (!fits.length) continue;
+      const b = fits.reduce((x, y) => Math.abs(y.sets - a.sets) < Math.abs(x.sets - a.sets) ? y : x);
+      a.pair = b.pair = ++n;
+      out.push(left.splice(left.indexOf(b), 1)[0]);
+    }
+    return out;
+  }
+  function itemsMinutes(items, index) {
+    const seen = new Set();
+    let m = 0;
+    for (const i of items) {
+      if (seen.has(i)) continue;
+      m += itemMinutes(i, index.get(i.id));
+      const mate = mateOf(items, i);
+      if (!mate) continue;
+      seen.add(mate);
+      m += itemMinutes(mate, index.get(mate.id)) - Math.min(i.sets, mate.sets) * (Math.min(i.rest, mate.rest) - PAIR_GAP) / 60;
+    }
+    return m;
+  }
+
+  // ---------- adjustments for one day ----------
+  const SHORT_WARMUP = 3; // two movements and no guided stretch
+  // What matters most first: compound lifts, then the priority muscles, then the rest, then cardio.
+  function shorten(items, index, budget, focus, cost) {
+    const rank = i => { const p = index.get(i.id).pattern; return i.work ? 3 : COMPOUND.has(p) ? 0 : (FOCUS[focus] || []).includes(p) ? 1 : 2; };
+    const order = items.map((item, n) => ({ n, item, copy: { ...item, sets: Math.min(2, item.sets) } })).sort((a, b) => rank(a.item) - rank(b.item) || a.n - b.n);
+    let kept = [];
+    const list = k => [...k].sort((a, b) => a.n - b.n).map(x => x.copy), fits = k => cost(list(k)) <= budget;
+    for (const x of order) if (fits([...kept, x])) kept.push(x);
+    if (!kept.length && order.length) { order[0].copy.sets = 1; kept = [order[0]]; }
+    for (const x of kept) while (x.copy.sets < x.item.sets) { x.copy.sets++; if (!fits(kept)) { x.copy.sets--; break; } }
+    return list(kept);
+  }
+  // Replaces what loads a sore zone, or drops it when there is nothing suitable.
+  function avoidZones(items, zones, profile, db, index) {
+    const safe = { ...profile, care: [...new Set([...profile.care, ...zones])] }, taken = new Set(items.map(i => i.id)), changes = [], out = [];
+    for (const item of items) {
+      const ex = index.get(item.id);
+      if (!ex.care.some(c => zones.includes(c))) { out.push({ ...item }); continue; }
+      const to = alternatives([...db.filter(e => e.id !== ex.id), ex], ex.id, safe, [...taken])[0];
+      changes.push({ id: ex.id, to: to ? to.id : null });
+      if (to) { taken.add(to.id); out.push(itemFor(to, profile, item.work ? 0 : item.sets)); }
+    }
+    return { items: out, changes };
+  }
+  // Workout for today only; the plan itself is not touched. minutes 0 = the usual time.
+  function adjustDay(day, opts, profile, db, index) {
+    const { minutes = 0, zones = [], pair = false } = opts;
+    const { items, changes } = avoidZones(day.items, zones, profile, db, index);
+    const arrange = list => pair ? pairUp(list, index, profile.goal) : list, cost = list => itemsMinutes(arrange(list), index);
+    const calm = ids => ids.filter(id => !index.get(id).care.some(c => zones.includes(c)));
+    const warmup = calm(day.warmup), cooldown = calm(day.cooldown), fixed = minutes ? SHORT_WARMUP : WARMUP_MIN + COOLDOWN_MIN;
+    // Without a chosen time, a replacement still must not make the day longer than it was.
+    const limit = minutes || Math.max(profile.minutes, fixed + itemsMinutes(day.items, index));
+    const list = fixed + cost(items) > limit ? shorten(items, index, limit - fixed, profile.focus, cost) : items;
+    return { items: arrange(list), warmup: minutes ? warmup.slice(0, 2) : warmup, cooldown: minutes ? [] : cooldown, changes: changes.filter(c => !c.to || list.some(i => i.id === c.to)),
+      dropped: items.filter(i => !list.some(x => x.id === i.id)).map(i => i.id), minutes: Math.round(fixed - 1e-6 + cost(list)) };
+  }
+
+  // ---------- missed days ----------
+  // Weekdays as in Date (0 = Sunday); the week runs from Monday. Returns the missed days and where
+  // they fit in what is left of this week, away from other workouts when possible.
+  function catchUp({ planned, trained, today, from = 1 }) {
+    const pos = d => (d + 6) % 7, now = pos(today), did = new Set(trained.map(pos)), plan = new Set(planned.map(pos));
+    const lost = [...plan].filter(p => p < now && p >= pos(from) && !did.has(p)).sort((a, b) => a - b);
+    // A workout done on another day already makes up for a missed one.
+    const count = Math.max(0, lost.length - [...did].filter(p => !plan.has(p)).length);
+    const missed = count ? lost.slice(-count) : [], ahead = [...plan].filter(p => p >= now && !did.has(p));
+    const free = [0, 1, 2, 3, 4, 5, 6].filter(p => p >= now && !did.has(p) && !plan.has(p));
+    const want = Math.min(missed.length, free.length);
+    let best = null;
+    for (let mask = 0; want && mask < 1 << free.length; mask++) {
+      const extra = free.filter((_, i) => mask >> i & 1);
+      if (extra.length !== want) continue;
+      const all = new Set([...did, ...ahead, ...extra]);
+      const cost = [...all].filter(p => all.has(p + 1)).length * 100 + extra.reduce((a, b) => a + b, 0);
+      if (!best || cost < best.cost) best = { cost, extra, tight: extra.some(p => all.has(p - 1) || all.has(p + 1)) };
+    }
+    const day = p => (p + 1) % 7;
+    return { missed: missed.map(day), extra: best ? best.extra.map(day) : [], tight: !!best && best.tight };
+  }
+
+  // ---------- calendar file ----------
+  // One weekly event in local time, with an alert, so that the phone's own calendar reminds.
+  function calendarFile({ weekdays, time, minutes, before, now, url }) {
+    const CODE = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'], p2 = n => String(n).padStart(2, '0'), [hh, mm] = time.split(':').map(Number);
+    const local = d => `${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}T${p2(d.getHours())}${p2(d.getMinutes())}00`;
+    const start = new Date(now);
+    start.setHours(hh, mm, 0, 0);
+    while (!weekdays.includes(start.getDay()) || start <= now) { start.setDate(start.getDate() + 1); start.setHours(hh, mm, 0, 0); }
+    const stamp = new Date(now).toISOString().replace(/[-:]|\.\d+/g, '');
+    const fold = l => { const out = []; while (l.length > 70) { out.push(l.slice(0, 70)); l = ' ' + l.slice(70); } return [...out, l].join('\r\n'); };
+    return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Rutina//ES', 'CALSCALE:GREGORIAN', 'BEGIN:VEVENT', `UID:rutina-${stamp}@rutina.local`, `DTSTAMP:${stamp}`,
+      `DTSTART:${local(start)}`, `DURATION:PT${minutes}M`, `RRULE:FREQ=WEEKLY;WKST=MO;BYDAY=${[...weekdays].sort((a, b) => (a + 6) % 7 - (b + 6) % 7).map(d => CODE[d]).join(',')}`,
+      'SUMMARY:Entrenar', url && `URL:${url}`, 'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:Entrenar', `TRIGGER:${before ? '-' : ''}PT${before}M`, 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR']
+      .filter(Boolean).map(fold).join('\r\n') + '\r\n';
+  }
+
   // Main muscles first; empty for warm-ups, stretches and cardio.
   const musclesOf = ex => Object.entries(MUSCLES[ex.pattern] || {}).sort((a, b) => b[1] - a[1]).map(e => e[0]);
-  return { isCompound: ex => COMPOUND.has(ex.pattern), rampUp, weekStart, doneVolume, nextBlock, musclesOf, BLOCK_WEEKS, WARMUP_MIN, COOLDOWN_MIN, MUSCLE_LIST, GOALS, FOCUS, SPLITS, generate, isSparse, alternatives, prescribe, weeklyVolume, dayMinutes, weekInfo, setsFor, suggest, allowed, isLoaded, defaultKit, loadsFor, loadKind, platesFor, longestGap, gapFactor, convert, oneRep, itemFor };
+  return { mateOf, canPair, pairUp, itemsMinutes, adjustDay, catchUp, calendarFile, isCompound: ex => COMPOUND.has(ex.pattern), rampUp, weekStart, doneVolume, nextBlock, musclesOf, BLOCK_WEEKS, WARMUP_MIN, COOLDOWN_MIN, MUSCLE_LIST, GOALS, FOCUS, SPLITS, generate, isSparse, alternatives, prescribe, weeklyVolume, dayMinutes, weekInfo, setsFor, suggest, allowed, isLoaded, defaultKit, loadsFor, loadKind, platesFor, longestGap, gapFactor, convert, oneRep, itemFor };
 });

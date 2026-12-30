@@ -70,3 +70,18 @@ test('measurements, training days and the guided workout survive a backup; bad v
   assert.deepEqual([old.session.warm, old.session.at], [[], 0]);
   assert.throws(() => S.sanitize({ logs: [], profile, plan, session: { day: 0, name: 'A', items: [], warm: ['<img>'] } }));
 });
+
+test('goals count only sets with enough reps, in any unit', () => {
+  const logs = [log('2026-01-01', 40, 8), log('2026-01-08', 60, 3)];
+  assert.deepEqual(S.goalMark(logs, { id: '0294', w: 60, r: 5, unit: 'kg' }, 'kg'), { now: 40, target: 60, done: false });
+  assert.ok(S.goalMark(logs, { id: '0294', w: 60, r: 1, unit: 'kg' }, 'lb').done);
+  assert.deepEqual(S.goalMark(logs, { id: '0294', w: 0, r: 12, unit: 'kg' }, 'kg'), { now: 8, target: 12, done: false });
+});
+
+test('goals, supersets, moved days and reminders survive a backup; bad values do not', () => {
+  const plan = { id: '1', ...E.generate(db, profile, 1) }, it = plan.days[0].items[0];
+  const s = S.sanitize({ logs: [], profile, plan, goals: [{ id: '0294', w: 20, r: 0, unit: 'kg', at: '2026-12-30' }, { id: 'nope', w: 2 }, { id: '0294' }], supersets: true, loud: 'si',
+    shift: { week: 5, days: [1, 8] }, weekdaysAt: 'x', remind: { time: '25:00' }, examples: 'constructor', session: { day: 0, week: 1, rir: 2, name: 'A', items: [{ ...it, pair: 1, log: [] }] } });
+  assert.deepEqual([s.goals.length, s.goals[0].r, s.supersets, s.loud, s.shift, s.weekdaysAt, s.remind.time, s.examples, s.session.items[0].pair], [1, 1, true, false, { week: 5, days: [1] }, null, '18:00', 'own', 1]);
+  assert.deepEqual(S.sanitize(JSON.parse(JSON.stringify(s))), s);
+});

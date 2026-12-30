@@ -21,13 +21,15 @@
     },
     kind: { none: 'Peso corporal', db: 'Mancuernas', bb: 'Barra y discos', kb: 'Kettlebell', cable: 'Polea', mach: 'Máquina', band: 'Banda', bar: 'Barra de dominadas' }
   };
+  // Where the examples come from: own drawings, the dataset's animations, or both in turns.
+  const EXAMPLES = { own: 'Dibujos', mix: 'Alternar los dos', set: 'Animaciones' };
   const SIZES = { waist: 'Cintura', arm: 'Brazo', thigh: 'Pierna' };
   const EQUIPMENT = { none: 'body weight', db: 'dumbbell', bb: 'barbell', kb: 'kettlebell', cable: 'cable', mach: 'leverage machine', band: 'band', bar: 'body weight' };
 
   const num = (v, max) => { const n = Number(v); return Number.isFinite(n) && n >= 0 ? Math.min(n, max) : 0; };
   const text = (v, max) => typeof v === 'string' ? v.slice(0, max) : '';
   const isDate = v => typeof v === 'string' && !Number.isNaN(Date.parse(v));
-  const empty = () => ({ profile: null, plan: null, logs: [], session: null, custom: [], notes: {}, kit: null, body: [], sizes: [], weekdays: [], motion: null, backup: { at: null, snooze: null } });
+  const empty = () => ({ profile: null, plan: null, logs: [], session: null, custom: [], notes: {}, kit: null, body: [], sizes: [], weekdays: [], weekdaysAt: null, shift: null, goals: [], supersets: false, remind: { time: '18:00', before: 30 }, loud: false, examples: 'own', motion: null, backup: { at: null, snooze: null } });
 
   // Own exercise in the same shape as a catalog entry.
   const toExercise = c => ({
@@ -79,7 +81,7 @@
     });
     if (raw.session && s.plan && s.plan.days[raw.session.day]) {
       const x = raw.session;
-      s.session = { day: num(x.day, 6), week: Math.max(1, num(x.week, 4)), rir: num(x.rir, 5), name: String(x.name), note: text(x.note, 500), items: x.items.map(i => ({ ...item(i), log: sets(i.log) })),
+      s.session = { day: num(x.day, 6), week: Math.max(1, num(x.week, 4)), rir: num(x.rir, 5), name: String(x.name), note: text(x.note, 500), items: x.items.map(i => ({ ...item(i), pair: Math.round(num(i.pair, 20)), log: sets(i.log) })),
         warm: (x.warm || []).map(known), cool: (x.cool || []).map(known), at: Math.round(num(x.at, 99)) };
     }
     for (const [id, note] of Object.entries(raw.notes || {})) if (index.has(id) && text(note, 300)) s.notes[id] = text(note, 300);
@@ -87,7 +89,18 @@
     s.body = (raw.body || []).filter(b => isDate(b.at) && num(b.w, 1000) > 0).map(b => ({ at: b.at, w: num(b.w, 1000), unit: b.unit === 'lb' ? 'lb' : 'kg' }));
     s.sizes = (raw.sizes || []).filter(b => isDate(b.at) && Object.keys(SIZES).some(k => num(b[k], 500) > 0))
       .map(b => ({ at: b.at, unit: b.unit === 'in' ? 'in' : 'cm', ...Object.fromEntries(Object.keys(SIZES).map(k => [k, num(b[k], 500)])) }));
-    s.weekdays = [...new Set((raw.weekdays || []).filter(d => Number.isInteger(d) && d >= 0 && d <= 6))]; // 0 = Sunday, as in Date
+    const dows = list => [...new Set((Array.isArray(list) ? list : []).filter(d => Number.isInteger(d) && d >= 0 && d <= 6))];
+    s.weekdays = dows(raw.weekdays); // 0 = Sunday, as in Date
+    s.weekdaysAt = isDate(raw.weekdaysAt) ? raw.weekdaysAt : null;
+    // Days that apply to one week only, after moving or skipping a missed one.
+    if (raw.shift && Number.isFinite(raw.shift.week)) s.shift = { week: raw.shift.week, days: dows(raw.shift.days) };
+    s.goals = (raw.goals || []).filter(g => index.has(g.id) && (num(g.w, 2000) > 0 || num(g.r, 999) > 0))
+      .map(g => ({ id: g.id, w: num(g.w, 2000), r: Math.max(1, Math.round(num(g.r, 999))), unit: g.unit === 'lb' ? 'lb' : 'kg', at: isDate(g.at) ? g.at : new Date(0).toISOString() }));
+    s.supersets = raw.supersets === true;
+    s.loud = raw.loud === true;
+    if (Object.hasOwn(EXAMPLES, raw.examples)) s.examples = raw.examples;
+    const r = raw.remind || {};
+    if (/^([01]\d|2[0-3]):[0-5]\d$/.test(r.time)) s.remind = { time: r.time, before: Math.round(num(r.before, 1440)) };
     s.motion = typeof raw.motion === 'boolean' ? raw.motion : null; // null: follow the system setting
     const b = raw.backup || {};
     s.backup = { at: isDate(b.at) ? b.at : null, snooze: isDate(b.snooze) ? b.snooze : null };
@@ -130,5 +143,12 @@
     }
     return r;
   }
-  return { OPTIONS, SIZES, empty, sanitize, cleanCustom, cleanKit, indexOf, toExercise, parsePlates, parseWeights, backupDue, records, num };
+  // Best mark that counts for a goal: weight moved for at least its reps, or reps when it has no weight.
+  function goalMark(logs, goal, unit) {
+    const sets = logs.flatMap(l => l.items.filter(i => i.id === goal.id).flatMap(i => i.sets.map(s => ({ w: Engine.convert(s.w, l.unit, unit), r: s.r }))));
+    const now = Math.max(0, ...(goal.w ? sets.filter(s => s.r >= goal.r).map(s => s.w) : sets.map(s => s.r)));
+    const target = goal.w ? Engine.convert(goal.w, goal.unit, unit) : goal.r;
+    return { now, target, done: now >= target - 0.05 };
+  }
+  return { goalMark, EXAMPLES, OPTIONS, SIZES, empty, sanitize, cleanCustom, cleanKit, indexOf, toExercise, parsePlates, parseWeights, backupDue, records, num };
 });

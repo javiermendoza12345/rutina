@@ -56,13 +56,36 @@
   const fmtDate = at => new Date(at).toLocaleDateString('es-MX', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
   const fmtShort = t => new Date(t).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' });
   const clock = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-  // Optional media, © Gym visual: loaded from its source, never stored by the app.
-  const MEDIA = window.MEDIA || null;
-  function media(id, cls, alt) {
-    if (!MEDIA || !MEDIA.files[id]) return null;
-    return h('img', { class: cls, src: MEDIA.base + MEDIA.files[id][cls === 'gif' ? 1 : 0], alt, loading: 'lazy', onerror: e =>
-      e.target.replaceWith(h('div', { class: cls + ' missing' }, cls === 'gif' ? 'La animación necesita internet. Sigue los pasos de abajo.' : '')) });
+  // Optional animations, © Gym visual. They are not part of this app: only when the person turns them
+  // on, their device reads the file list and shows each one from the dataset's own repository.
+  const SOURCE = 'hasaneyldrm/exercises-dataset', COMMIT = '7455efae41b330c265e7cd4b78dfa848e7ce5ebd', CLIP_KEY = 'rutina.clips';
+  let clips = {};
+  try { clips = JSON.parse(localStorage.getItem(CLIP_KEY)) || {}; } catch (e) { /* fetched again below */ }
+  const clipUrl = id => state.examples !== 'own' && /^\d{4}-\w+$/.test(clips[id]) ? `https://raw.githubusercontent.com/${SOURCE}/${COMMIT}/videos/${clips[id]}.gif` : null;
+  async function loadClips() {
+    const r = await fetch(`https://api.github.com/repos/${SOURCE}/git/trees/${COMMIT}:videos`);
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const found = {};
+    for (const f of (await r.json()).tree) { const m = /^((\d{4})-\w+)\.gif$/.exec(f.path); if (m && INDEX.has(m[2])) found[m[2]] = m[1]; }
+    if (!Object.keys(found).length) throw new Error('Lista vacía');
+    clips = found;
+    try { localStorage.setItem(CLIP_KEY, JSON.stringify(clips)); } catch (e) { /* only costs another download */ }
   }
+  function examplesForm() {
+    const status = h('p', { class: 'soft small', 'aria-live': 'polite' });
+    const pick = async v => {
+      state.examples = v; save(); showCredit(); status.textContent = '';
+      if (v === 'own' || Object.keys(clips).length) return;
+      status.textContent = 'Buscando las animaciones…';
+      try { await loadClips(); status.textContent = 'Listo. Las verás al abrir un ejercicio y al entrenar.'; }
+      catch (e) { status.textContent = 'No se pudo conectar. Mientras tanto verás los dibujos; vuelve a elegir la opción cuando tengas internet.'; }
+    };
+    return h('section', null, h('h2', null, 'Ejemplos de los ejercicios'),
+      h('div', { class: 'chips' }, Object.entries(Store.EXAMPLES).map(([v, label]) => h('label', { class: 'chip' },
+        h('input', { type: 'radio', name: 'examples', value: v, checked: v === state.examples, onclick: () => pick(v) }), h('span', null, label)))), status,
+      h('p', { class: 'soft small' }, 'Los dibujos funcionan sin conexión. Las animaciones son del dataset, © Gym visual: necesitan internet (unos 0.1 MB cada una) y la app no las guarda. Sin conexión verás el dibujo.'));
+  }
+  const showCredit = () => { $('media-credit').hidden = state.examples === 'own'; };
   // The drawings are static markup made by figures.js from its own constants.
   function drawing(ex, small) {
     const muscles = Engine.musclesOf(ex), stretch = Figures.stretched(ex.id), main = muscles[0] || stretch;
@@ -72,29 +95,42 @@
     if (small) return h('div', { class: 'small-fig', 'aria-hidden': 'true' }, pic(0), pic(1));
     const cues = Cues[Figures.nameOf(ex.id)].split('|'), marked = pics.join('').includes('muscle');
     const [, , w, tall] = pics[0].match(/viewBox="([^"]+)"/)[1].split(' ').map(Number);
-    const list = (muscles.length ? muscles : [stretch]).map((m, i) => m.toLowerCase() + (!i && marked ? ' (en amarillo)' : '')).join(', ');
+    const list = (muscles.length ? muscles : [stretch]).map((m, i) => m.toLowerCase() + (!i && marked ? (clipUrl(ex.id) ? ' (en amarillo en el dibujo)' : ' (en amarillo)') : '')).join(', ');
     const box = h('div', { class: w / tall > 1.1 ? 'example wide' : 'example' });
     const moves = () => state.motion == null ? !matchMedia('(prefers-reduced-motion: reduce)').matches : state.motion;
     const paint = () => {
       const on = moves(), title = i => h('strong', null, i ? '2. Después' : '1. Empieza así');
       const steps = on && cues.map((cue, i) => h('li', null, title(i), h('span', null, cue)));
-      const film = on && h('div', { class: 'pic film' });
+      const film = on && h('div', { class: 'pic film' }), clip = on && clipFor(ex);
       box.replaceChildren(
-        on ? h('div', { class: 'motion' }, film, h('ol', { class: 'cues' }, steps))
+        on ? h('div', { class: 'motion' }, clip ? h('div', { class: 'stage' }, film, clip) : film, h('ol', { class: 'cues' }, steps))
           : h('div', { class: 'positions' }, cues.map((cue, i) => h('figure', null, pic(i), h('figcaption', null, title(i), h('span', null, cue))))),
         h('button', { type: 'button', class: 'link small', onclick: () => { state.motion = !on; save(); paint(); box.querySelector('button').focus(); } }, on ? 'Pausar y ver los 2 pasos' : 'Ver en movimiento'),
         h('p', { class: 'soft small' }, `${main ? `${muscles.length ? 'Trabaja' : 'Estira'}: ${list}. ` : ''}Visto ${Figures.view(ex.id)}.`));
-      if (on) play(film, steps, Figures.frames(ex, main, 24));
+      if (on) play(film, steps, Figures.frames(ex, main, 24), clip);
     };
     paint();
     return box;
   }
+  // The animation stays hidden until it has loaded; without a connection the drawing simply goes on.
+  function clipFor(ex) {
+    const src = clipUrl(ex.id);
+    if (!src) return null;
+    const box = h('div', { class: 'clip' }, h('img', { src, width: 180, height: 180, alt: 'Animación: ' + ex.name, onload: () => { box.ready = true; }, onerror: () => box.remove() }),
+      h('span', { class: 'credit' }, '© Gym visual — https://gymvisual.com/'));
+    return box;
+  }
   // There and back, with a stop at each end. Stops by itself when the drawing leaves the page.
-  const HOLD = 700, MOVE = 1100;
-  function play(film, steps, pics) {
+  // With an animation, two rounds of the drawing take turns with the same time of animation.
+  const HOLD = 700, MOVE = 1100, TURN = 4 * (HOLD + MOVE);
+  function play(film, steps, pics, clip) {
     let from = null, shown = -1;
     const tick = now => {
       if (from == null) from = now; else if (!film.isConnected) return;
+      const other = clip && clip.ready && clip.isConnected && (state.examples === 'set' || Math.floor((now - from) / TURN) % 2 === 1);
+      film.classList.toggle('away', !!other);
+      if (clip) clip.classList.toggle('on', !!other);
+      if (other) { if (shown !== -1) { shown = -1; steps.forEach(s => s.classList.remove('now')); } requestAnimationFrame(tick); return; }
       const t = (now - from) % (2 * (HOLD + MOVE)), back = t >= HOLD + MOVE, u = Math.max(0, (back ? t - HOLD - MOVE : t) - HOLD) / MOVE;
       const ease = (1 - Math.cos(Math.PI * u)) / 2, k = back ? 1 - ease : ease, i = Math.round(k * (pics.length - 1));
       if (i !== shown) { shown = i; film.innerHTML = pics[i]; steps.forEach((s, n) => s.classList.toggle('now', n === (k < 0.5 ? 0 : 1))); }
@@ -105,7 +141,6 @@
   // Example shown in lists. Own exercises have none; the empty cell keeps the columns aligned.
   // The name next to it opens the same dialog, so the picture stays out of the tab order.
   const thumb = (ex, open) => {
-    if (MEDIA && MEDIA.files[ex.id]) return media(ex.id, 'thumb', '');
     const fig = drawing(ex, true);
     return fig && open ? h('button', { type: 'button', class: 'fig-open', tabindex: -1, 'aria-hidden': 'true', onclick: open }, fig) : fig || h('span');
   };
@@ -184,7 +219,7 @@
       h('h1', null, state.plan ? 'Tu perfil' : 'Crea tu rutina'),
       h('p', { class: 'soft' }, state.plan ? 'Al crear otra rutina empieza un bloque nuevo. Tu historial se conserva.' : 'Responde esto y obtén un bloque de 4 semanas con ejercicios, series y descansos.'),
       loadError && h('div', { class: 'notice' }, h('p', null, 'No se pudieron leer los datos guardados. Si tienes un respaldo, impórtalo abajo.')),
-      form, state.profile && kitForm(), state.profile && customList(), installHelp(), backupTools()
+      form, state.profile && kitForm(), state.profile && customList(), examplesForm(), phoneSection(), installHelp(), backupTools()
     ];
   }
 
@@ -219,16 +254,19 @@
 
   async function saveBackup() {
     const done = () => { state.backup = { at: new Date().toISOString(), snooze: null }; save(); render(); };
-    const copy = new File([JSON.stringify(state, null, 2)], 'rutina-respaldo.json', { type: 'application/json' });
+    if (await giveFile(new File([JSON.stringify(state, null, 2)], 'rutina-respaldo.json', { type: 'application/json' }))) done();
+  }
+  // Returns false when the person cancels.
+  async function giveFile(file) {
     // On phones the share sheet lets the user choose where to keep the file.
-    if (matchMedia('(pointer: coarse)').matches && navigator.canShare && navigator.canShare({ files: [copy] })) {
-      try { await navigator.share({ files: [copy] }); return done(); }
-      catch (e) { if (e.name === 'AbortError') return; }
+    if (matchMedia('(pointer: coarse)').matches && navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file] }); return true; }
+      catch (e) { if (e.name === 'AbortError') return false; }
     }
-    const url = URL.createObjectURL(copy);
-    h('a', { href: url, download: 'rutina-respaldo.json' }).click();
+    const url = URL.createObjectURL(file);
+    h('a', { href: url, download: file.name }).click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    done();
+    return true;
   }
   function backupTools() {
     const file = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: async () => {
@@ -237,7 +275,7 @@
         const next = Store.sanitize(JSON.parse(await file.files[0].text()));
         if ((state.plan || state.logs.length) && !confirm('El respaldo reemplazará la rutina y el historial actuales. ¿Continuar?')) return;
         state = next; state.backup = { at: new Date().toISOString(), snooze: null };
-        reindex(); stopTimer(); save(); go(state.plan ? 'plan' : 'setup'); toast('Respaldo importado');
+        reindex(); stopTimer(); save(); showCredit(); soundMode(); go(state.plan ? 'plan' : 'setup'); toast('Respaldo importado');
       } catch (e) { toast('Ese archivo no es un respaldo válido de Rutina.'); }
       finally { file.value = ''; }
     } });
@@ -324,19 +362,23 @@
     const mob = (title, ids) => ids.length > 0 && h('div', { class: 'mob small' }, h('span', { class: 'soft' }, title + ' '),
       ids.map(id => h('button', { type: 'button', class: 'link small', onclick: () => showExercise(id) }, INDEX.get(id).name)));
 
+    const paired = plan.days.map(d => state.supersets ? Engine.pairUp(d.items, INDEX, p.goal) : d.items);
+    const mateName = (n, id) => { const it = paired[n].find(x => x.id === id), m = Engine.mateOf(paired[n], it); return m && INDEX.get(m.id).name; };
+    const minutes = (d, n) => Math.round(Engine.dayMinutes({ ...d, items: [] }, INDEX) + Engine.itemsMinutes(paired[n], INDEX) - 1e-6);
     const days = plan.days.map((d, n) => h('details', { class: 'day', open: editing == null ? n === next : n === editing },
-      h('summary', null, `Día ${n + 1}: ${d.name}`, h('span', { class: 'soft small' }, `${Engine.dayMinutes(d, INDEX)} min${n === next && !done ? ', sigue este' : ''}`)),
+      h('summary', null, `Día ${n + 1}: ${d.name}`, h('span', { class: 'soft small' }, `${minutes(d, n)} min${n === next && !done ? ', sigue este' : ''}`)),
       h('div', { class: 'day-body' },
         mob(`Calentamiento (${Engine.WARMUP_MIN} min):`, d.warmup),
         d.items.map((it, i) => {
           const ex = INDEX.get(it.id);
           if (editing === n) return editRow(d, it, i);
           return h('div', { class: 'ex' }, thumb(ex, () => showExercise(ex.id)),
-            h('div', null, h('button', { type: 'button', class: 'link name', style: 'padding:0;text-align:left;min-height:28px', onclick: () => showExercise(ex.id) }, ex.name), h('div', { class: 'dose soft small' }, dose(it, week))),
+            h('div', null, h('button', { type: 'button', class: 'link name', style: 'padding:0;text-align:left;min-height:28px', onclick: () => showExercise(ex.id) }, ex.name), h('div', { class: 'dose soft small' }, dose(it, week)), mateName(n, it.id) && h('div', { class: 'soft small' }, `Superserie con ${mateName(n, it.id)}`)),
             h('button', { type: 'button', 'aria-label': 'Cambiar ' + ex.name, onclick: () => showSwap(n, i) }, 'Cambiar'));
         }),
         mob(`Estiramiento (${Engine.COOLDOWN_MIN} min):`, d.cooldown),
         h('div', { class: 'actions' }, h('button', { type: 'button', class: n === next ? 'primary' : '', onclick: () => startSession(n) }, state.session && state.session.day === n ? 'Continuar entrenamiento' : 'Entrenar este día'),
+          editing !== n && !(state.session && state.session.day === n) && h('button', { type: 'button', onclick: () => showAdjust(n) }, 'Ajustar por hoy'),
           editing === n && h('button', { type: 'button', onclick: () => showAdd(d) }, 'Agregar ejercicio'),
           h('button', { type: 'button', onclick: () => { editing = editing === n ? null : n; render(); if (editing == null) openDay(n); } }, editing === n ? 'Terminar edición' : 'Editar día')))));
     const off = daysOff();
@@ -351,7 +393,7 @@
           h('button', { type: 'button', class: 'primary', onclick: showNextBlock }, 'Ver mi siguiente bloque'))
         : h('div', { class: 'notice' }, h('p', null, h('strong', null, info.deload ? 'Semana de descarga. ' : `Esfuerzo: deja ${info.rir} repeticiones en reserva. `),
           info.deload ? 'Una serie menos y cerca de 10 % menos peso para recuperarte.' : `Termina cada serie cuando sientas que podrías hacer solo ${info.rir} más con buena técnica.`)),
-      !done && todayNote(),
+      !done && todayNote(), !done && missedNote(),
       off >= 14 && h('div', { class: 'notice' }, h('p', null, h('strong', null, `Llevas ${off} días sin entrenar. `), 'La app bajará los pesos sugeridos para que retomes poco a poco.'),
         week > 1 && !done && h('button', { type: 'button', onclick: () => {
           if (!confirm('El plan vuelve a la semana 1 con los mismos ejercicios. El historial se conserva. ¿Continuar?')) return;
@@ -370,7 +412,7 @@
           if (!pending || confirm('Se creará una rutina con otros ejercicios y volverás a la semana 1. El historial se conserva. ¿Continuar?')) createPlan(p);
         } }, 'Generar otra variante'),
         h('button', { type: 'button', onclick: printPlan }, 'Imprimir o guardar PDF')),
-      weekdayPicker(),
+      supersetToggle(), weekdayPicker(),
       h('h2', null, 'Series por músculo a la semana'),
       h('p', { class: 'soft small' }, `Los ejercicios que trabajan el músculo de forma secundaria cuentan media serie. Referencia para tu nivel: unas ${target} o más si quieres desarrollarlo; con menos también se mantiene.`),
       h('div', { class: 'scroll' }, h('table', null, h('thead', null, h('tr', null, h('th', null, 'Músculo'), h('th', { class: 'num' }, 'Series'), h('th', null, ''))),
@@ -383,18 +425,88 @@
     if (!state.weekdays.length || state.session) return null;
     const now = new Date(), did = trainedOn().has(dayKey(now)), name = state.plan.days[nextDay()].name;
     let ahead = did ? 1 : 0;
-    while (!state.weekdays.includes((now.getDay() + ahead) % 7)) ahead++;
-    const when = ahead === 0 ? 'Hoy te toca' : `Próximo entrenamiento, ${ahead === 1 ? 'mañana' : ahead === 7 ? 'dentro de una semana' : 'el ' + DAY_NAME[(now.getDay() + ahead) % 7]}`;
+    while (ahead < 15 && !plannedOn(new Date(now.getFullYear(), now.getMonth(), now.getDate() + ahead))) ahead++;
+    const when = ahead === 0 ? 'Hoy te toca' : `Próximo entrenamiento, ${ahead === 1 ? 'mañana' : ahead >= 7 ? `el ${DAY_NAME[(now.getDay() + ahead) % 7]} de la próxima semana` : 'el ' + DAY_NAME[(now.getDay() + ahead) % 7]}`;
     return h('p', null, h('strong', null, `${when}: `), `${name}.`);
   }
+  // Moving or skipping a missed day changes the current week only.
+  const daysOfWeek = t => state.shift && state.shift.week === Engine.weekStart(t) ? state.shift.days : state.weekdays;
+  const plannedOn = d => daysOfWeek(d.getTime()).includes(d.getDay());
+  const listDays = ds => ds.map(d => 'el ' + DAY_NAME[d]).join(' y ').replace(/ y (?=.* y )/g, ', ');
+  function missedNote() {
+    if (!state.weekdays.length || state.session) return null;
+    const now = Date.now(), week = Engine.weekStart(now), planned = daysOfWeek(now), today = new Date(now).getDay();
+    // Days before the plan or the choice of days existed were not missed.
+    const since = Math.max(state.weekdaysAt ? Date.parse(state.weekdaysAt) : 0, Number(state.plan.id) || 0);
+    const trained = [...new Set(state.logs.filter(l => Date.parse(l.at) >= week).map(l => new Date(l.at).getDay()))];
+    const c = Engine.catchUp({ planned, trained, today, from: since > week ? new Date(since).getDay() : 1 });
+    if (!c.missed.length || !c.extra.length) return null;
+    const keep = planned.filter(d => !c.missed.includes(d)), set = (days, msg) => () => { state.shift = { week, days }; save(); render(); toast(msg); };
+    const to = c.extra.map(d => d === today ? 'hoy' : 'el ' + DAY_NAME[d]).join(' y ');
+    return h('div', { class: 'notice' }, h('p', null, h('strong', null, `${c.missed.length > 1 ? 'Te faltaron' : 'Te faltó'} ${listDays(c.missed)}. `), `Puedes recuperarlo ${to}${c.extra.length < c.missed.length ? '; lo demás ya no cabe esta semana' : ''}.`,
+      c.tight ? ' Quedaría pegado a otro entrenamiento: si llegas cansado, déjalo pasar.' : ' Así te queda al menos un día de descanso en medio.'),
+      h('div', { class: 'actions', style: 'margin:0' }, h('button', { type: 'button', onclick: set([...keep, ...c.extra], 'Semana acomodada') }, 'Mover'),
+        h('button', { type: 'button', onclick: set(keep, 'De acuerdo, sigues en tu próximo día') }, 'Dejarlo pasar')));
+  }
+
+  function supersetToggle() {
+    const p = state.profile, saved = state.plan.days.map(d => Engine.itemsMinutes(d.items, INDEX) - Engine.itemsMinutes(Engine.pairUp(d.items, INDEX, p.goal), INDEX)), best = Math.round(Math.max(...saved));
+    return h('section', null, h('h2', null, 'Superseries'),
+      best < 1 && !state.supersets ? h('p', { class: 'soft small' }, 'En esta rutina no hay ejercicios que convenga juntar.')
+        : h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: state.supersets, onchange: e => { state.supersets = e.target.checked; save(); const y = scrollY; render(); scrollTo(0, y); } }),
+          h('span', null, 'Alternar dos ejercicios de músculos distintos', h('span', { class: 'soft small', style: 'display:block' }, `Haces una serie de cada uno y descansas después. Ahorra hasta ${best} min por día. La sentadilla y el peso muerto van siempre solos.`))));
+  }
+
+  // One workout only: less time, a sore zone or supersets. The plan stays as it is.
+  function showAdjust(n) {
+    const day = state.plan.days[n], p = state.profile, opts = { minutes: 0, zones: [], pair: state.supersets };
+    const usual = Engine.dayMinutes(day, INDEX), name = id => INDEX.get(id).name;
+    const out = h('div', { 'aria-live': 'polite' }), start = h('button', { type: 'button', class: 'primary', onclick: () => { $('dialog').close(); startSession(n, Engine.adjustDay(day, opts, p, DB, INDEX)); } }, 'Empezar');
+    const draw = () => {
+      const a = Engine.adjustDay(day, opts, p, DB, INDEX);
+      start.disabled = !a.items.length;
+      out.replaceChildren(...[h('h3', { style: 'margin-top:16px' }, a.items.length ? `Así queda: ${a.minutes} min` : 'Hoy es mejor descansar'),
+        !a.items.length && h('p', null, 'No queda ningún ejercicio de este día que no cargue esas zonas.'),
+        h('ul', null, a.items.map(i => { const m = Engine.mateOf(a.items, i); return h('li', null, `${name(i.id)}, ${i.sets === 1 ? '1 serie' : i.sets + ' series'}`, m && h('span', { class: 'soft small' }, ` (superserie con ${name(m.id)})`)); })),
+        a.changes.length > 0 && h('p', { class: 'small' }, a.changes.map(c => c.to ? `${name(c.id)} cambia por ${name(c.to)}.` : `${name(c.id)} se quita.`).join(' ')),
+        a.dropped.length > 0 && h('p', { class: 'soft small' }, `Hoy no entran: ${a.dropped.map(name).join(', ')}.`),
+        opts.minutes > 0 && a.items.length > 0 && h('p', { class: 'soft small' }, 'Con calentamiento corto y sin estiramiento guiado.'),
+        opts.zones.length > 0 && h('p', { class: 'small', style: 'color:var(--warn)' }, 'Si el dolor es fuerte, apareció de golpe o empeora al moverte, no entrenes esa zona y consulta a un profesional.')].filter(Boolean));
+    };
+    const chip = (type, label, checked, onchange) => h('label', { class: 'chip' }, h('input', { type, name: 'adjust-' + type, checked, onchange }), h('span', null, label));
+    draw();
+    openDialog(h('h2', null, 'Ajustar por hoy'), h('p', { class: 'soft small' }, `${day.name}. Tu plan no cambia.`),
+      h('fieldset', null, h('legend', null, '¿Cuánto tiempo tienes?'), h('div', { class: 'chips' }, [0, 30, 20].filter(m => !m || m < usual).map(m => chip('radio', m ? `${m} min` : 'El de siempre', !m, () => { opts.minutes = m; draw(); })))),
+      h('fieldset', null, h('legend', null, '¿Te molesta algo?'), h('div', { class: 'chips' }, Object.entries(OPTIONS.care).filter(([z]) => !p.care.includes(z)).map(([z, label]) => chip('checkbox', label, false, e => { opts.zones = e.target.checked ? [...opts.zones, z] : opts.zones.filter(x => x !== z); draw(); })))),
+      h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: opts.pair, onchange: e => { opts.pair = e.target.checked; draw(); } }), 'Con superseries, para terminar antes'),
+      out, start);
+  }
+
   function weekdayPicker() {
     const want = state.plan.days.length, note = h('p', { class: 'soft small', 'aria-live': 'polite' });
     const paint = () => { const n = state.weekdays.length; note.textContent = !n ? `Tu rutina tiene ${want} días. Elige cuáles y los verás en el calendario de Progreso.` : n === want ? 'Los verás en el calendario de Progreso.' : `Elegiste ${n} y tu rutina tiene ${want} días.`; };
     paint();
     return h('section', null, h('h2', null, 'Tus días de entrenamiento'), h('div', { class: 'chips' }, WEEK.map(d => h('label', { class: 'chip' },
       h('input', { type: 'checkbox', checked: state.weekdays.includes(d), 'aria-label': DAY_NAME[d], onchange: e => {
-        state.weekdays = e.target.checked ? [...state.weekdays, d] : state.weekdays.filter(x => x !== d); save(); paint();
-      } }), h('span', null, DAY_NAME[d].slice(0, 3))))), note);
+        state.weekdays = e.target.checked ? [...state.weekdays, d] : state.weekdays.filter(x => x !== d);
+        state.weekdaysAt = new Date().toISOString(); state.shift = null; save(); paint();
+      } }), h('span', null, DAY_NAME[d].slice(0, 3))))), note, reminder());
+  }
+
+  // The app cannot send notices by itself, but the phone's calendar can.
+  function reminder() {
+    const r = state.remind, choices = { 0: 'A la hora', 15: '15 min antes', 30: '30 min antes', 60: '1 hora antes', 120: '2 horas antes' };
+    return h('details', { class: 'small' }, h('summary', null, 'Recordatorios en mi calendario'),
+      h('p', { class: 'soft', style: 'margin-top:8px' }, 'Crea un archivo con tus días que se repite cada semana; tu calendario te avisa. En el iPhone guárdalo en Archivos, tócalo y elige «Agregar todos».'),
+      h('div', { class: 'edit-fields' }, h('label', null, 'Hora', h('input', { type: 'time', value: r.time, onchange: e => { if (e.target.value) { r.time = e.target.value; save(); } } })),
+        h('label', null, 'Avisarme', h('select', { onchange: e => { r.before = +e.target.value; save(); } }, Object.entries(choices).map(([v, label]) => h('option', { value: v, selected: +v === r.before }, label))))),
+      h('div', { class: 'actions' }, h('button', { type: 'button', onclick: async () => {
+        if (!state.weekdays.length) return toast('Elige primero tus días.');
+        const minutes = Math.max(...state.plan.days.map(d => Engine.dayMinutes(d, INDEX)));
+        const text = Engine.calendarFile({ weekdays: state.weekdays, ...r, minutes, now: new Date(), url: location.protocol === 'https:' ? location.origin + location.pathname : '' });
+        if (await giveFile(new File([text], 'rutina-dias.ics', { type: 'text/calendar' }))) toast('Archivo creado: ábrelo para agregarlo a tu calendario.');
+      } }, 'Crear archivo de calendario')),
+      h('p', { class: 'soft' }, 'Si después cambias tus días, borra el evento «Entrenar» y crea otro archivo.'));
   }
 
   // ---------- next block ----------
@@ -473,8 +585,7 @@
   }
   function showExercise(id) {
     const ex = INDEX.get(id);
-    openDialog(h('h2', null, ex.name), ex.en && h('p', { class: 'soft small' }, ex.en), !MEDIA && drawing(ex), media(ex.id, 'gif', 'Animación: ' + ex.name),
-      MEDIA && MEDIA.files[id] && h('p', { class: 'credit' }, '© Gym visual, https://gymvisual.com/'), 
+    openDialog(h('h2', null, ex.name), ex.en && h('p', { class: 'soft small' }, ex.en), drawing(ex),
       ex.steps.length ? h('ol', null, ex.steps.map(s => h('li', null, s))) : h('p', { class: 'soft' }, 'Este ejercicio no tiene pasos escritos.'),
       doubtful(ex) && h('p', { class: 'notice' }, 'Las instrucciones de este ejercicio no son claras y no tiene dibujo. Es mejor cambiarlo por otro.'),
       state.notes[id] && h('p', null, h('strong', null, 'Tu nota: '), state.notes[id]));
@@ -503,7 +614,7 @@
       const it = Engine.itemFor(ex, state.profile, cur.work ? 0 : cur.sets);
       const fresh = { ...it, log: buildLog(it, it.work ? it.sets : pending, s.week) };
       const done = cur.log.filter(x => x.done);
-      s.items.splice(n, 1, ...(done.length ? [{ ...cur, log: done }] : []), fresh);
+      s.items.splice(n, 1, ...(done.length ? [{ ...cur, pair: 0, log: done }] : []), { ...fresh, pair: cur.pair || 0 });
       if (done.length) s.at++;
       stopTimer();
       if (both.checked) {
@@ -515,12 +626,13 @@
   }
 
   // ---------- training ----------
-  function startSession(n) {
+  function startSession(n, adjusted) {
     if (state.session) {
-      if (state.session.day === n) return go('session');
+      if (state.session.day === n && !adjusted) return go('session');
       if (!confirm('Hay otro entrenamiento sin terminar y se descartará. ¿Continuar?')) return;
     }
-    const week = currentWeek(), day = state.plan.days[n], { rir } = Engine.weekInfo(week, state.profile.level);
+    const week = currentWeek(), base = state.plan.days[n], { rir } = Engine.weekInfo(week, state.profile.level);
+    const day = { ...base, ...(adjusted || { items: state.supersets ? Engine.pairUp(base.items, INDEX, state.profile.goal) : base.items }) };
     state.session = {
       day: n, week, name: day.name, note: '', at: 0, warm: [...day.warmup], cool: [...day.cooldown],
       // After a long break the first workout stays well away from failure.
@@ -633,6 +745,16 @@
     countdown('Prepárate', 5, work, { stop: true });
   }
 
+  // Buttons to rate one finished set.
+  function effortRow(set, i, label) {
+    const row = h('div', { class: 'effort', role: 'group', 'aria-label': label || `Esfuerzo de la serie ${i + 1}` },
+      Object.entries(EFFORT).map(([v, text]) => h('button', { type: 'button', 'aria-pressed': String(set.e === +v), onclick: e => {
+        set.e = set.e === +v ? 0 : +v; save();
+        row.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === e.currentTarget && set.e === +v)));
+      } }, text)));
+    return row;
+  }
+
   function itemStep(s, cur, back, nextName) {
     const it = cur.it, n = cur.n, unit = state.profile.unit, ex = INDEX.get(it.id), at = s.at;
     const hint = h('div', { class: 'soft small', 'aria-live': 'polite' }), ramp = h('div');
@@ -664,16 +786,13 @@
       const undo = h('button', { type: 'button', 'aria-label': `Deshacer la serie ${i + 1}`, onclick: () => { set.done = false; set.e = 0; stopTimer(); save(); render(); } }, 'Deshacer');
       // Effort is asked for the last finished set only, to keep the screen short.
       const last = set.done && !it.work && it.log.filter(x => x.done).pop() === set;
-      const effort = last && h('div', { class: 'effort', role: 'group', 'aria-label': `Esfuerzo de la serie ${i + 1}` },
-        Object.entries(EFFORT).map(([v, label]) => h('button', { type: 'button', 'aria-pressed': String(set.e === +v), onclick: e => {
-          set.e = set.e === +v ? 0 : +v; save();
-          effort.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === e.currentTarget && set.e === +v)));
-        } }, label)));
+      const effort = last && effortRow(set, i);
       return h('div', null, h('div', { class: set.done ? 'set done' : 'set' }, h('b', null, h('span', null, 'Serie '), String(i + 1)),
         it.work ? h('span', null, clock(it.work)) : [hasWeight(ex) ? field('w', unit, 2000, 'any') : null, field('r', ex.perSide ? 'por lado' : 'reps', 999, 1)],
         set.done ? undo : h('span', { class: 'soft small pend' }, 'Pendiente')), effort);
     });
     paintHint();
+    const mate = Engine.mateOf(s.items, it), count = x => x.log.filter(y => y.done).length;
     const mark = () => {
       const set = pending();
       if (!it.work && !set.r) {
@@ -681,10 +800,17 @@
         inp.focus({ preventScroll: true }); inp.scrollIntoView({ block: 'center' });
         return toast('Escribe cuántas repeticiones hiciste.');
       }
-      set.done = true; save(); render();
+      set.done = true;
+      // Superset: the partner goes next without rest until both have the same sets; then one rest.
+      const owed = mate && count(mate) < mate.log.length, now = owed && count(mate) < count(it), turn = now || (owed && (!pending() || count(mate) === count(it)));
+      if (turn) s.at = s.warm.length + s.items.indexOf(mate);
+      save(); render();
+      if (turn) scrollTo(0, 0);
       const main = document.querySelector('.bar .primary');
       if (main) main.focus({ preventScroll: true });
-      if (it.rest && (pending() || n < s.items.length - 1)) startRest(it.rest); else stopTimer();
+      const rest = mate ? Math.max(it.rest, mate.rest) : it.rest;
+      if (now) { stopTimer(); toast(`Ahora ${INDEX.get(mate.id).name}, sin descansar`); }
+      else if (rest && s.items.some(x => count(x) < x.log.length)) startRest(rest); else stopTimer();
     };
     const tip = tipFor(it, s.week);
     const summary = h('summary', null), setSummary = () => { summary.textContent = state.notes[it.id] ? 'Nota: ' + state.notes[it.id] : 'Agregar nota'; };
@@ -694,11 +820,15 @@
       if (v) state.notes[it.id] = v; else delete state.notes[it.id];
       setSummary(); save();
     } }, state.notes[it.id] || ''));
-    const set = pending(), number = it.log.indexOf(set) + 1;
+    const set = pending(), number = it.log.indexOf(set) + 1, goal = state.goals.find(g => g.id === it.id);
+    // The partner's last set was left behind when the screen changed, so its effort is asked here.
+    const before = mate && mate.log.filter(x => x.done).pop();
     return [
       h('section', { class: 'set-ex' },
-        h('div', { class: 'set-head' }, media(ex.id, 'thumb', ''), h('div', { class: 'grow' }, h('h3', null, ex.name), h('div', { class: 'soft small' }, dose(it, s.week)), tip && h('div', { class: 'tip small' }, tip), hint)),
-        !MEDIA && drawing(ex), ramp, rows,
+        h('div', { class: 'set-head' }, h('div', { class: 'grow' }, h('h3', null, ex.name), h('div', { class: 'soft small' }, dose(it, s.week)), tip && h('div', { class: 'tip small' }, tip), goal && h('div', { class: 'soft small' }, `Tu meta: ${goalText(goal)}`), hint)),
+        mate && h('p', { class: 'ramp small' }, h('strong', null, `Superserie con ${INDEX.get(mate.id).name}. `), 'Una serie de cada uno y descansas después de las dos.'),
+        before && !before.e && h('div', null, h('p', { class: 'soft small', style: 'margin:0 0 6px' }, `¿Cómo sentiste la última serie de ${INDEX.get(mate.id).name}?`), effortRow(before, 0, `Esfuerzo de ${INDEX.get(mate.id).name}`)),
+        drawing(ex), ramp, rows,
         it.log.some(x => x.done) && !it.work && h('p', { class: 'soft small' }, 'Esfuerzo. Fácil: podías hacer 5 o más. Bien: de 1 a 4 más. Al límite: ninguna más.'),
         h('div', { class: 'links' }, h('button', { type: 'button', class: 'link small', onclick: () => showExercise(ex.id) }, 'Ver técnica'),
           h('button', { type: 'button', class: 'link small', onclick: () => showSessionSwap(n) }, 'Cambiar ejercicio'),
@@ -737,10 +867,14 @@
     const unit = state.profile.unit, log = { at: new Date().toISOString(), plan: state.plan.id, name: s.name, week: s.week, unit, note: s.note.trim(), items };
     const marks = items.map(i => [INDEX.get(i.id), Store.records(state.logs, i.id, unit), Store.records([log], i.id, unit)])
       .filter(([ex, old, now]) => !ex.timed && old.n && (now.weight > old.weight + 0.01 || (!now.weight && !old.weight && now.reps > old.reps)));
+    const open = state.goals.filter(g => !Store.goalMark(state.logs, g, unit).done);
     state.logs.push(log);
+    const met = open.filter(g => Store.goalMark(state.logs, g, unit).done);
     state.session = null; stopTimer(); save(); go('plan'); toast('Entrenamiento guardado');
-    if (marks.length) openDialog(h('h2', null, marks.length === 1 ? 'Nuevo récord' : `${marks.length} récords nuevos`),
-      h('ul', null, marks.map(([ex, old, now]) => h('li', null, `${ex.name}: ${now.weight ? `${kg(now.weight)} (antes ${kg(old.weight)})` : `${now.reps} repeticiones (antes ${old.reps})`}`))));
+    if (marks.length || met.length) openDialog(h('h2', null, met.length ? 'Meta cumplida' : marks.length === 1 ? 'Nuevo récord' : `${marks.length} récords nuevos`),
+      met.length > 0 && h('ul', null, met.map(g => h('li', null, `${INDEX.get(g.id).name}: ${goalText(g)}`))),
+      met.length > 0 && marks.length > 0 && h('h3', null, marks.length === 1 ? 'Nuevo récord' : 'Récords nuevos'),
+      marks.length > 0 && h('ul', null, marks.map(([ex, old, now]) => h('li', null, `${ex.name}: ${now.weight ? `${kg(now.weight)} (antes ${kg(old.weight)})` : `${now.reps} repeticiones (antes ${old.reps})`}`))));
   }
 
   // ---------- progress ----------
@@ -814,7 +948,7 @@
     while (cells.length % 7) cells.push(null);
     const cell = d => {
       if (!d) return h('td');
-      const k = dayKey(d), did = done.has(k), plan = !did && k >= key && state.weekdays.includes(d.getDay());
+      const k = dayKey(d), did = done.has(k), plan = !did && k >= key && plannedOn(d);
       return h('td', { class: [did && 'did', plan && 'plan', k === key && 'today'].filter(Boolean).join(' ') || null }, h('span', { 'aria-label': `${d.getDate()}${did ? ', entrenaste' : plan ? ', te toca' : ''}${k === key ? ', hoy' : ''}` }, String(d.getDate())));
     };
     const move = n => () => { calMonth += n; const y = scrollY; render(); scrollTo(0, y); };
@@ -886,6 +1020,43 @@
         h('tbody', null, ids.map(id => { const r = Store.records(state.logs, id, unit); return h('tr', null, h('td', null, INDEX.get(id).name), h('td', { class: 'num' }, r.weight ? `${fmt(r.weight)} ${unit}` : `${r.reps} reps`), h('td', { class: 'num' }, r.n)); })))));
   }
 
+  const goalText = g => { const u = state.profile ? state.profile.unit : g.unit; return g.w ? `${fmt(Math.round(Engine.convert(g.w, g.unit, u) * 10) / 10)} ${u}${g.r > 1 ? ` × ${g.r}` : ''}` : `${g.r} repeticiones`; };
+  function goalSection() {
+    if (!state.profile) return null;
+    const unit = state.profile.unit, name = id => INDEX.get(id).name;
+    const ids = [...new Set([...(state.plan ? state.plan.days.flatMap(d => d.items.map(i => i.id)) : []), ...state.logs.flatMap(l => l.items.map(i => i.id))])]
+      .filter(id => !INDEX.get(id).timed).sort((a, b) => name(a).localeCompare(name(b), 'es'));
+    const card = g => {
+      const m = Store.goalMark(state.logs, g, unit), left = m.target - m.now, what = g.w ? unit : 'reps';
+      return h('div', { class: 'goal' }, h('div', { class: 'step-head' }, h('strong', null, `${name(g.id)}: ${goalText(g)}`), h('button', { type: 'button', class: 'link small', 'aria-label': `Quitar la meta de ${name(g.id)}`, onclick: () => {
+        if (!confirm(`¿Quitar la meta de ${name(g.id)}?`)) return;
+        state.goals.splice(state.goals.indexOf(g), 1); save(); const y = scrollY; render(); scrollTo(0, y);
+      } }, 'Quitar')),
+        h('progress', { max: m.target, value: Math.min(m.now, m.target), 'aria-label': `Avance en ${name(g.id)}` }),
+        h('p', { class: 'soft small' }, m.done ? 'Cumplida.' : m.now ? `Tu mejor marca: ${fmt(Math.round(m.now * 10) / 10)} ${what}. Te faltan ${fmt(Math.round(left * 10) / 10)}.` : `Todavía sin registros${g.w && g.r > 1 ? ` de ${g.r} repeticiones o más` : ''}.`));
+    };
+    const add = () => {
+      const weight = h('input', { type: 'number', min: 1, max: 2000, step: 'any', inputmode: 'decimal' }), reps = h('input', { type: 'number', min: 1, max: 999, step: 1, inputmode: 'numeric' });
+      const wBox = h('label', null, `Peso (${unit})`, weight), pick = h('select', { onchange: () => sync() }, ids.map(id => h('option', { value: id }, name(id)))), now = h('p', { class: 'soft small', 'aria-live': 'polite' });
+      const sync = () => {
+        const has = hasWeight(INDEX.get(pick.value)), r = Store.records(state.logs, pick.value, unit);
+        wBox.hidden = !has; reps.placeholder = has ? '1' : '';
+        now.textContent = r.n ? `Tu mejor marca: ${r.weight ? kg(r.weight) : `${r.reps} repeticiones`}.` : 'Aún no lo has registrado.';
+      };
+      sync();
+      openDialog(h('h2', null, 'Nueva meta'), h('form', { novalidate: true, onsubmit: ev => {
+        ev.preventDefault();
+        const has = hasWeight(INDEX.get(pick.value)), w = has ? num(weight.value, 2000) : 0, r = Math.round(num(reps.value, 999));
+        if (!w && !r) return toast(has ? 'Escribe el peso que quieres alcanzar.' : 'Escribe cuántas repeticiones quieres hacer.');
+        const g = { id: pick.value, w, r: r || 1, unit, at: new Date().toISOString() };
+        if (Store.goalMark(state.logs, g, unit).done) return toast('Eso ya lo lograste: ponte una meta más alta.');
+        state.goals = [...state.goals.filter(x => x.id !== g.id), g]; save(); $('dialog').close(); const y = scrollY; render(); scrollTo(0, y); toast('Meta guardada');
+      } }, h('label', { class: 'field' }, 'Ejercicio', pick), now, h('div', { class: 'edit-fields' }, wBox, h('label', null, 'Repeticiones', reps)), h('div', { class: 'actions' }, h('button', { class: 'primary' }, 'Guardar meta'))));
+    };
+    return h('section', null, h('h2', null, 'Metas'), !state.goals.length && h('p', { class: 'soft' }, 'Por ejemplo, 60 kg en press de banca. Tu avance se actualiza al entrenar.'),
+      state.goals.map(card), ids.length > 0 && h('button', { type: 'button', onclick: add }, 'Agregar meta'));
+  }
+
   function editLog(log) {
     const copy = JSON.parse(JSON.stringify(log));
     const draw = () => {
@@ -913,7 +1084,7 @@
     return [
       h('h1', null, 'Progreso'),
       h('p', { class: 'soft' }, state.logs.length === 1 ? '1 entrenamiento guardado' : `${state.logs.length} entrenamientos guardados`),
-      weekSection(), calendarSection(), exerciseSection(), bodySection(), sizeSection(),
+      weekSection(), calendarSection(), goalSection(), exerciseSection(), bodySection(), sizeSection(),
       state.logs.length > 0 && h('h2', null, 'Entrenamientos'),
       ...state.logs.map((l, i) => h('details', { class: 'day' }, h('summary', null, l.name, h('span', { class: 'soft small' }, `${fmtDate(l.at)}, semana ${l.week}`)),
         h('div', { class: 'day-body' }, h('table', null, h('tbody', null, l.items.map(it => h('tr', null, h('td', null, INDEX.get(it.id).name), h('td', null, text(it, l.unit)))))),
@@ -929,7 +1100,7 @@
   // ---------- countdowns ----------
   let timerId, endAt, audio, timerKind = '';
   function stopTimer() { clearInterval(timerId); timerKind = ''; $('timer').hidden = true; document.body.classList.remove('resting'); }
-  const startRest = sec => countdown('Descanso', sec, () => toast('Descanso terminado'), { plus: true, kind: 'rest' });
+  const startRest = sec => countdown('Descanso', sec, late => toast(late > 3 ? `Tu descanso terminó hace ${clock(late)}` : 'Descanso terminado'), { plus: true, kind: 'rest' });
   // Based on the clock, so it stays right if the phone slows the page down.
   function countdown(label, sec, onDone, { plus, stop, skip = true, kind = 'guided' } = {}) {
     stopTimer();
@@ -937,11 +1108,11 @@
     endAt = Date.now() + sec * 1000;
     // Created on a click so that browsers let it play later.
     try { audio = audio || new AudioContext(); audio.resume(); } catch (e) { audio = null; }
-    const left = h('strong', null, clock(sec)), end = () => { stopTimer(); beep(); if (navigator.vibrate) navigator.vibrate([200, 100, 200]); onDone(); };
+    const left = h('strong', null, clock(sec)), end = () => { const late = Math.round((Date.now() - endAt) / 1000); stopTimer(); alarm(); onDone(late); };
     $('timer').replaceChildren(...[label, left,
       plus && h('button', { type: 'button', onclick: () => { endAt += 30000; tick(); } }, '+30 s'),
       stop && h('button', { type: 'button', onclick: stopTimer }, 'Parar'),
-      skip && h('button', { type: 'button', onclick: () => { stopTimer(); if (kind !== 'rest') onDone(); } }, 'Saltar')].filter(Boolean));
+      skip && h('button', { type: 'button', onclick: () => { stopTimer(); if (kind !== 'rest') onDone(0); } }, 'Saltar')].filter(Boolean));
     $('timer').hidden = false;
     document.body.classList.add('resting');
     const tick = () => {
@@ -950,11 +1121,46 @@
     };
     timerId = setInterval(tick, 250);
   }
-  function beep() {
+  // Three signals at once, because any of them can be missing: sound, vibration and a frame on screen.
+  async function alarm() {
+    if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+    document.body.classList.add('ended');
+    setTimeout(() => document.body.classList.remove('ended'), 1500);
     if (!audio) return;
-    const o = audio.createOscillator(), g = audio.createGain();
-    o.frequency.value = 880; g.gain.value = 0.15;
-    o.connect(g).connect(audio.destination); o.start(); o.stop(audio.currentTime + 0.35);
+    // iOS pauses the sound when the app leaves the screen.
+    if (audio.state !== 'running') await Promise.race([audio.resume().catch(() => {}), new Promise(r => setTimeout(r, 500))]);
+    for (const at of [0, 0.3, 0.6]) {
+      const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + at;
+      o.frequency.value = 880; g.gain.value = 0.25;
+      o.connect(g).connect(audio.destination); o.start(t); o.stop(t + 0.18);
+    }
+  }
+  // Safari only: 'playback' ignores the silent switch, but it can stop the music of other apps.
+  const soundMode = () => { if (navigator.audioSession) try { navigator.audioSession.type = state.loud ? 'playback' : 'auto'; } catch (e) { /* keeps the default */ } };
+  soundMode();
+
+  // ---------- phone check ----------
+  function phoneSection() {
+    return h('section', null, h('h2', null, 'Probar este teléfono'), h('p', { class: 'soft small' }, 'Comprueba en un minuto el sonido, la pantalla y el cronómetro antes de entrenar.'),
+      h('button', { type: 'button', onclick: showPhoneCheck }, 'Empezar prueba'),
+      navigator.audioSession && h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: state.loud, onchange: e => { state.loud = e.target.checked; save(); soundMode(); } }),
+        h('span', null, 'Sonar también en silencio', h('span', { class: 'soft small', style: 'display:block' }, 'Puede pausar la música de otras apps.'))));
+  }
+  async function showPhoneCheck() {
+    if (state.session) return toast('Termina primero tu entrenamiento: la prueba usa el mismo cronómetro.');
+    const screen = h('p', { class: 'small' }, 'Comprobando…'), sound = h('p', { class: 'small', 'aria-live': 'polite' }), clockOut = h('p', { class: 'small', 'aria-live': 'polite' });
+    const run = (out, sec, wait, done) => () => { out.textContent = wait; countdown('Prueba', sec, late => { out.textContent = done(late); }, { stop: true, skip: false }); };
+    openDialog(h('h2', null, 'Probar este teléfono'),
+      h('h3', null, '1. Sonido'), h('button', { type: 'button', onclick: run(sound, 3, 'Espera 3 segundos…', () => 'Debiste oír tres pitidos y ver un marco de color. Si no sonó, sube el volumen y quita el modo silencio.') }, 'Probar sonido'), sound,
+      h('h3', { style: 'margin-top:14px' }, '2. Pantalla encendida'), screen,
+      h('h3', { style: 'margin-top:14px' }, '3. Cronómetro con el teléfono bloqueado'),
+      h('p', { class: 'soft small' }, 'Toca el botón, bloquea el teléfono o cambia de app, y vuelve después de 15 segundos.'),
+      h('button', { type: 'button', onclick: run(clockOut, 15, 'En marcha: bloquea el teléfono ahora.', late => late > 3 ? `El tiempo se contó bien, pero el aviso llegó ${late} s tarde, al volver. Este teléfono detiene la app mientras no está en pantalla: déjala abierta durante los descansos.` : 'El aviso llegó a tiempo. Si habías bloqueado el teléfono, puedes hacerlo también al entrenar.') }, 'Probar cronómetro'), clockOut);
+    try {
+      const lock = await navigator.wakeLock.request('screen');
+      lock.release();
+      screen.textContent = 'Funciona: la pantalla no se apagará mientras entrenas.';
+    } catch (e) { screen.textContent = 'No disponible ahora. Puede ser por el modo de ahorro de batería o una versión antigua del sistema. Alarga el bloqueo automático en los ajustes del teléfono.'; }
   }
 
   // ---------- screen and offline ----------
@@ -970,7 +1176,7 @@
     wakePending = false;
     if (!want() && wakeLock) { wakeLock.release(); wakeLock = null; }
   }
-  document.addEventListener('visibilitychange', keepAwake);
+  document.addEventListener('visibilitychange', () => { keepAwake(); if (!document.hidden && audio && audio.state !== 'running') audio.resume().catch(() => {}); });
 
   // ---------- new version ----------
   let waiting = null, checkedAt = Date.now();
@@ -996,8 +1202,9 @@
     }).catch(() => {});
   }
 
-  document.body.classList.toggle('no-media', !MEDIA);
-  $('media-credit').hidden = !MEDIA;
+  showCredit();
+  // Settings restored from a backup on another device: the list is still missing here.
+  if (state.examples !== 'own' && !Object.keys(clips).length) loadClips().then(() => { if (!$('dialog').open && view !== 'setup') render(); }).catch(() => {});
 
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) watchUpdates();
 

@@ -142,3 +142,67 @@ test('the next block keeps what improves and replaces what is stuck or skipped',
   const hard = logs.map(l => ({ ...l, items: l.items.map(i => ({ ...i, sets: [1, 2, 3].map(() => ({ ...i.sets[0], e: 3 })) })) }));
   assert.ok(E.nextBlock(plan, hard, p, db, index).hard && !E.nextBlock(plan, hard, p, db, index).added);
 });
+
+const some = [...profiles()].filter((_, i) => i % 7 === 0);
+test('a short day fits the time and keeps the main lifts', () => {
+  for (const p of some) for (const minutes of [20, 30]) for (const pair of [false, true]) {
+    const day = E.generate(db, p, 3).days[0], a = E.adjustDay(day, { minutes, pair }, p, db, index), tag = JSON.stringify([p, minutes, pair]);
+    assert.ok(a.items.length >= 1 && a.minutes <= minutes, a.minutes + tag);
+    for (const i of a.items) { const from = day.items.find(x => x.id === i.id); assert.ok(from && i.sets >= 1 && i.sets <= from.sets, tag); }
+    if (day.items.some(i => E.isCompound(index.get(i.id)))) assert.ok(a.items.some(i => E.isCompound(index.get(i.id))), tag);
+  }
+});
+
+test('adjusting nothing leaves the day as it was', () => {
+  for (const p of some) for (const d of E.generate(db, p, 6).days) {
+    const a = E.adjustDay(d, {}, p, db, index);
+    assert.deepEqual([a.items, a.warmup, a.cooldown, a.minutes], [d.items, d.warmup, d.cooldown, E.dayMinutes(d, index)]);
+  }
+});
+
+test('a sore zone is never loaded, the plan is not touched and the day does not grow', () => {
+  for (const p of some) for (const zones of [['knee'], ['back', 'shoulder']]) {
+    const day = E.generate(db, p, 4).days[0], before = JSON.stringify(day), a = E.adjustDay(day, { zones }, p, db, index), tag = JSON.stringify([p, zones]);
+    for (const id of [...a.items.map(i => i.id), ...a.warmup, ...a.cooldown]) assert.ok(!index.get(id).care.some(c => zones.includes(c)), id + tag);
+    assert.equal(new Set(a.items.map(i => i.id)).size, a.items.length);
+    assert.ok(a.minutes <= p.minutes, tag);
+    assert.equal(JSON.stringify(day), before);
+  }
+});
+
+test('supersets join different muscles, sit together and save time', () => {
+  let pairs = 0;
+  for (const p of some) for (const d of E.generate(db, p, 5).days) {
+    const items = E.pairUp(d.items, index, p.goal);
+    assert.deepEqual(items.map(i => i.id).sort(), d.items.map(i => i.id).sort());
+    assert.ok(E.itemsMinutes(items, index) <= E.itemsMinutes(d.items, index));
+    items.forEach((i, n) => {
+      const m = E.mateOf(items, i);
+      if (!m) return;
+      pairs++;
+      assert.equal(Math.abs(items.indexOf(m) - n), 1);
+      const a = E.musclesOf(index.get(i.id)), b = E.musclesOf(index.get(m.id));
+      assert.ok(!a.some(x => b.includes(x)));
+    });
+  }
+  assert.ok(pairs > 100);
+});
+
+test('a missed day moves to a free one, away from other workouts', () => {
+  // Monday, Wednesday and Friday; today is Thursday and Wednesday was missed.
+  assert.deepEqual(E.catchUp({ planned: [1, 3, 5], trained: [1], today: 4 }), { missed: [3], extra: [0], tight: false });
+  assert.deepEqual(E.catchUp({ planned: [1, 3, 5], trained: [1, 2], today: 4 }).missed, []);
+  assert.deepEqual(E.catchUp({ planned: [1, 3, 5], trained: [], today: 1 }).missed, []);
+  assert.deepEqual(E.catchUp({ planned: [1, 3, 0], trained: [1, 0], today: 0 }), { missed: [3], extra: [], tight: false });
+  assert.deepEqual(E.catchUp({ planned: [1, 3, 5], trained: [], today: 4, from: 4 }).missed, []);
+  const two = E.catchUp({ planned: [1, 3, 5], trained: [], today: 6 });
+  assert.deepEqual([two.missed, two.extra, two.tight], [[1, 3, 5], [6, 0], true]);
+});
+
+test('the calendar file repeats every week on the chosen days, with an alert', () => {
+  const now = new Date(2026, 11, 30, 19), f = E.calendarFile({ weekdays: [0, 3, 1], time: '18:00', minutes: 45, before: 30, now, url: 'https://example.org/' + 'a'.repeat(90) });
+  assert.match(f, /DTSTART:20270103T180000\r\n/); // Wednesday 18:00 has passed: next is Sunday
+  assert.match(f, /BYDAY=MO,WE,SU\r\n/);
+  assert.match(f, /TRIGGER:-PT30M\r\n/);
+  assert.ok(f.endsWith('END:VCALENDAR\r\n') && f.split('\r\n').every(l => l.length <= 75));
+});
